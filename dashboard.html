@@ -783,6 +783,7 @@ body.dragging-group *{cursor:grabbing!important}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         Configurações
       </span>
+      <button class="btn" onclick="collapseAllCfgCards()" style="font-size:11px;margin-right:auto" title="Recolhe todos os grupos, rádios e geradores desta tela">Recolher Todos</button>
       <button class="modal-close" onclick="closeCfg()" title="Fechar">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -4367,6 +4368,30 @@ function toggleCfgGrp(gId) {
   const chev = document.getElementById('cfggrpchev-' + gId);
   if (body) body.style.display = cfgGrpCollapsed[gId] ? 'none' : '';
   if (chev) chev.classList.toggle('open', !cfgGrpCollapsed[gId]);
+}
+
+// Recolhe tudo de uma vez: grupos, rádios, geradores (de grupo e exclusivos
+// de rádio) e as seções de notificação — não só o nível de grupo, senão ao
+// reabrir um grupo o usuário encontraria as rádios dele ainda expandidas.
+// A seção "Notificações" global é HTML estático (não faz parte do que
+// renderStnList() reconstrói), então precisa do mesmo toque direto no DOM
+// que toggleNotifyGlobalCfg() já faz — só mudar a variável não bastaria.
+function collapseAllCfgCards() {
+  cfg.groups.forEach(gr => {
+    cfgGrpCollapsed[gr.id] = true;
+    notifyGrpOpen[gr.id] = false;
+    (gr.generators||[]).forEach(gen => { cfgGenCollapsed[gen.id] = true; });
+    gr.stations.forEach(s => {
+      cfgStnCollapsed[s.id] = true;
+      (s.generators||[]).forEach(gen => { cfgGenCollapsed[gen.id] = true; });
+    });
+  });
+  notifyGlobalOpen = false;
+  const notifyBody = document.getElementById('notifyGlobalBody');
+  const notifyChev = document.getElementById('notifyGlobalChev');
+  if (notifyBody) notifyBody.style.display = 'none';
+  if (notifyChev) notifyChev.classList.remove('open');
+  renderStnList();
 }
 
 let notifyGlobalOpen = false;
