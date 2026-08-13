@@ -4540,7 +4540,7 @@ function notifyChannelBlockHtml(scope, n, channel) {
     </label>`).join('');
   const destInput = isEmail
     ? `<input type="text" class="inp" placeholder="Destinatários, separados por vírgula" value="${esc(n.email.recipients||'')}" onchange="updNotifyField('${scope}','email','recipients',this.value)" style="width:100%;margin-bottom:6px">`
-    : `<input type="text" class="inp" placeholder="Chat ID(s) do Telegram — um ou vários, separados por vírgula" autocomplete="off" value="${esc(n.telegram.chatId||'')}" onchange="updNotifyField('${scope}','telegram','chatId',this.value)" style="width:100%;margin-bottom:6px">`;
+    : telegramIdsBlockHtml(scope, n);
   return `<div style="margin-bottom:${isEmail?'12px':'0'}">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
       <button class="tgl ${n[channel].enabled?'on':''}" onclick="toggleNotifyEnabled('${scope}','${channel}')"></button>
@@ -4553,6 +4553,41 @@ function notifyChannelBlockHtml(scope, n, channel) {
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${levelsHtml}</div>
     <button class="btn" style="font-size:11px" onclick="testNotify('${scope}','${channel}')">Testar</button>
   </div>`;
+}
+
+// Cada Chat ID vem com um nome (quem é / de que grupo) pra dar pra
+// reconhecer o destino numa lista — sem isso, uma lista de números vira
+// ilegível assim que passa de 2-3 entradas.
+function telegramIdsBlockHtml(scope, n) {
+  const entries = n.telegram.chatIds || [];
+  const rows = entries.map((entry, i) => `
+    <div style="display:flex;gap:6px;margin-bottom:4px">
+      <input type="text" class="inp" placeholder="Nome (quem é / de que grupo)" value="${esc(entry.name||'')}" onchange="updChatIdEntry('${scope}',${i},'name',this.value)" style="flex:1;min-width:0">
+      <input type="text" class="inp" placeholder="Chat ID" autocomplete="off" value="${esc(entry.id||'')}" onchange="updChatIdEntry('${scope}',${i},'id',this.value)" style="flex:1;min-width:0">
+      <button class="btn btn-ico btn-d" onclick="removeChatIdEntry('${scope}',${i})" title="Remover">${trashIcon}</button>
+    </div>`).join('');
+  return `<div style="margin-bottom:6px">
+    ${rows || '<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Nenhum Chat ID cadastrado.</div>'}
+    <button class="btn" style="font-size:11px" onclick="addChatIdEntry('${scope}')">+ Chat ID</button>
+  </div>`;
+}
+function updChatIdEntry(scope, idx, field, value) {
+  const n = notifyScopeObj(scope);
+  const entry = n?.telegram.chatIds?.[idx];
+  if (entry) entry[field] = value;
+}
+function addChatIdEntry(scope) {
+  const n = notifyScopeObj(scope);
+  if (!n) return;
+  n.telegram.chatIds = n.telegram.chatIds || [];
+  n.telegram.chatIds.push({ id: '', name: '' });
+  renderStnList();
+}
+function removeChatIdEntry(scope, idx) {
+  const n = notifyScopeObj(scope);
+  if (!n) return;
+  n.telegram.chatIds.splice(idx, 1);
+  renderStnList();
 }
 
 // Um bloco por grupo, listado dentro da aba Central de Notificações (não
@@ -4592,23 +4627,24 @@ async function testNotify(scope, channel) {
     const res = await window.notifyAPI.sendEmail({ smtp: cfg.smtp, to: recipients, subject: testMsg, text: 'Se você recebeu isso, este destino de e-mail está funcionando.' });
     alert(res.success ? 'E-mail de teste enviado.' : 'Falha: ' + res.error);
   } else {
-    const chatIds = parseChatIds(n.telegram.chatId);
-    if (!chatIds.length) { alert('Preencha ao menos um Chat ID do Telegram primeiro.'); return; }
+    const entries = (n.telegram.chatIds||[]).filter(e => e.id);
+    if (!entries.length) { alert('Cadastre ao menos um Chat ID do Telegram primeiro.'); return; }
     if (!cfg.telegramBotToken) { alert('Configure o token do bot primeiro (em Credenciais, no topo de Notificações).'); return; }
-    const results = await Promise.all(chatIds.map(async id => {
+    const entryLabel = e => e.name ? `${e.name} (${e.id})` : e.id;
+    const results = await Promise.all(entries.map(async entry => {
       try {
         const res = await fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: id, text: testMsg + '\nSe você recebeu isso, este Chat ID está funcionando.' }),
+          body: JSON.stringify({ chat_id: entry.id, text: testMsg + '\nSe você recebeu isso, este Chat ID está funcionando.' }),
         });
         const body = await res.json();
-        return { id, ok: res.ok, err: body.description };
-      } catch(e) { return { id, ok: false, err: e.message }; }
+        return { entry, ok: res.ok, err: body.description };
+      } catch(e) { return { entry, ok: false, err: e.message }; }
     }));
     const fails = results.filter(r => !r.ok);
     alert(fails.length
-      ? `Falha em ${fails.length}/${results.length} Chat ID(s): ` + fails.map(f=>`${f.id} (${f.err||'erro desconhecido'})`).join('; ')
-      : `Mensagem de teste enviada com sucesso para ${results.length} Chat ID(s).`);
+      ? `Falha em ${fails.length}/${results.length}: ` + fails.map(f=>`${entryLabel(f.entry)} — ${f.err||'erro desconhecido'}`).join('; ')
+      : `Mensagem de teste enviada com sucesso para ${results.length} destinatário(s).`);
   }
 }
 
@@ -5010,20 +5046,27 @@ function eventCategory(condKey) {
 
 function ensureNotifyChannels(obj) {
   if (!obj.email) obj.email = { enabled: false, recipients: '', levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
-  if (!obj.telegram) obj.telegram = { enabled: false, chatId: '', levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
+  if (!obj.telegram) obj.telegram = { enabled: false, chatIds: [], levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
   // configs salvas antes desse campo existir — assume "recebe tudo" (comportamento anterior)
   if (!obj.email.categories) obj.email.categories = [...NOTIFY_ALL_CATEGORIES];
   if (!obj.telegram.categories) obj.telegram.categories = [...NOTIFY_ALL_CATEGORIES];
+  // Migração: configs salvas antes de existir nome por Chat ID guardavam só
+  // um texto (um ou vários IDs separados por vírgula/;/quebra de linha) no
+  // campo `chatId` — vira uma entrada por ID, sem nome (usuário completa).
+  if (!obj.telegram.chatIds) {
+    obj.telegram.chatIds = parseChatIds(obj.telegram.chatId).map(id => ({ id, name: '' }));
+    delete obj.telegram.chatId;
+  }
   return obj;
 }
 function ensureGroupNotify(gr) { if (!gr.notify) gr.notify = {}; return ensureNotifyChannels(gr.notify); }
 function ensureGlobalNotify() { if (!cfg.notifyAll) cfg.notifyAll = {}; return ensureNotifyChannels(cfg.notifyAll); }
 
-// `chatIdField` é o valor bruto salvo (um ou vários Chat IDs, separados por
-// vírgula/;/quebra de linha — ver parseChatIds) — envia a mesma mensagem
-// pra cada um em paralelo, sem deixar um ID inválido travar os outros.
-async function sendTelegramAlert(chatIdField, text) {
-  const ids = parseChatIds(chatIdField);
+// `chatIds` é a lista de entradas {id,name} cadastradas — envia a mesma
+// mensagem pra cada uma em paralelo, sem deixar um ID inválido travar os
+// outros. O nome é só pra identificação na UI, não entra no envio.
+async function sendTelegramAlert(chatIds, text) {
+  const ids = (chatIds||[]).map(e => e.id).filter(Boolean);
   if (!cfg.telegramBotToken || !ids.length) return;
   await Promise.all(ids.map(async id => {
     try {
@@ -5050,8 +5093,8 @@ function dispatchNotify(notify, level, category, msg, text) {
     const recipients = (notify.email.recipients||'').split(',').map(s=>s.trim()).filter(Boolean);
     if (recipients.length) sendEmailAlert(recipients, msg, text);
   }
-  if (notify.telegram.enabled && (notify.telegram.levels||[]).includes(level) && (notify.telegram.categories||[]).includes(category) && notify.telegram.chatId) {
-    sendTelegramAlert(notify.telegram.chatId, text);
+  if (notify.telegram.enabled && (notify.telegram.levels||[]).includes(level) && (notify.telegram.categories||[]).includes(category) && (notify.telegram.chatIds||[]).length) {
+    sendTelegramAlert(notify.telegram.chatIds, text);
   }
 }
 
