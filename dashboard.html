@@ -809,27 +809,33 @@ body.dragging-group *{cursor:grabbing!important}
         <div class="grp-cfg-hd" onclick="toggleNotifyGlobalCfg()" style="cursor:pointer;user-select:none">
           <div style="display:flex;align-items:center;gap:8px;flex:1">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.4;flex-shrink:0"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
-            <span style="flex:1;font-weight:600">Notificações — E-mail (SMTP) e Telegram</span>
+            <span style="flex:1;font-weight:600">Central de Notificações</span>
           </div>
           <svg id="notifyGlobalChev" class="grp-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </div>
         <div id="notifyGlobalBody" style="display:none;padding:10px 4px 4px">
-          <div class="lbl" style="margin-bottom:6px">Servidor SMTP (usado por todos os grupos que ativarem e-mail)</div>
+          <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:8px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <input type="text" class="inp" id="smtpHost" placeholder="Servidor (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
+            <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
             <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
             <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap">
               <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
             </label>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <input type="text" class="inp" id="smtpUser" placeholder="Usuário" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
-            <input type="password" class="inp" id="smtpPass" placeholder="Senha" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
+            <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
+            <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
             <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
           </div>
-          <div class="lbl" style="margin-bottom:6px">Bot do Telegram (um token só, usado por todos os grupos)</div>
-          <input type="text" class="inp" id="telegramToken" placeholder="Token do bot (via @BotFather)" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
-          <div style="font-size:10px;color:var(--muted);margin-top:8px">Ative e escolha os destinatários/níveis de cada canal dentro de cada grupo, mais abaixo.</div>
+          <input type="text" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
+          <div style="height:1px;background:var(--bd);margin:14px 0"></div>
+          <div class="lbl" style="margin-bottom:2px">2. Envio geral (todos os grupos)</div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos, de uma vez só. Ligue/desligue por canal abaixo.</div>
+          <div id="notifyAllBody"></div>
+          <div style="height:1px;background:var(--bd);margin:14px 0"></div>
+          <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
+          <div style="font-size:10px;color:var(--muted)">Além do envio geral acima, cada grupo pode ter seus próprios destinos — configure dentro de cada grupo, mais abaixo. Os dois funcionam ao mesmo tempo, sem conflito.</div>
         </div>
       </div>
       <div class="stn-list" id="stnList"></div>
@@ -4464,107 +4470,120 @@ const NOTIFY_CATEGORIES = [
   { key: 'streaming', label: 'Streaming' },
 ];
 
-function updGroupNotify(gId, channel, k, v) {
-  const gr = cfg.groups.find(g => g.id === gId);
-  if (!gr) return;
-  ensureGroupNotify(gr)[channel][k] = v;
+// `scope` identifica quem é o dono do canal de notificação: o id de um
+// grupo, ou o literal 'all' pro envio geral (cfg.notifyAll) — mesmo shape
+// {email,telegram} nos dois casos, então um único conjunto de funções e de
+// HTML atende tanto a seção global quanto cada grupo.
+function notifyScopeObj(scope) {
+  if (scope === 'all') return ensureGlobalNotify();
+  const gr = cfg.groups.find(g => g.id === scope);
+  return gr ? ensureGroupNotify(gr) : null;
 }
 
-function toggleGroupNotifyLevel(gId, channel, level, checked) {
-  const gr = cfg.groups.find(g => g.id === gId);
-  if (!gr) return;
-  const n = ensureGroupNotify(gr)[channel];
-  const set = new Set(n.levels || []);
+function updNotifyField(scope, channel, k, v) {
+  const n = notifyScopeObj(scope);
+  if (n) n[channel][k] = v;
+}
+
+function toggleNotifyLevel(scope, channel, level, checked) {
+  const n = notifyScopeObj(scope);
+  if (!n) return;
+  const set = new Set(n[channel].levels || []);
   if (checked) set.add(level); else set.delete(level);
-  n.levels = [...set];
+  n[channel].levels = [...set];
 }
 
-function toggleGroupNotifyCategory(gId, channel, category, checked) {
-  const gr = cfg.groups.find(g => g.id === gId);
-  if (!gr) return;
-  const n = ensureGroupNotify(gr)[channel];
-  const set = new Set(n.categories || []);
+function toggleNotifyCategory(scope, channel, category, checked) {
+  const n = notifyScopeObj(scope);
+  if (!n) return;
+  const set = new Set(n[channel].categories || []);
   if (checked) set.add(category); else set.delete(category);
-  n.categories = [...set];
+  n[channel].categories = [...set];
 }
 
-function toggleGroupNotifyEnabled(gId, channel) {
-  const gr = cfg.groups.find(g => g.id === gId);
-  if (!gr) return;
-  const n = ensureGroupNotify(gr)[channel];
-  n.enabled = !n.enabled;
+function toggleNotifyEnabled(scope, channel) {
+  const n = notifyScopeObj(scope);
+  if (!n) return;
+  n[channel].enabled = !n[channel].enabled;
   renderStnList();
+}
+
+function notifyChannelBlockHtml(scope, n, channel) {
+  const isEmail = channel === 'email';
+  const levelsHtml = NOTIFY_LEVELS.map(lv => `
+    <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)">
+      <input type="checkbox" ${(n[channel].levels||[]).includes(lv.key)?'checked':''} onchange="toggleNotifyLevel('${scope}','${channel}','${lv.key}',this.checked)"> ${lv.label}
+    </label>`).join('');
+  const categoriesHtml = NOTIFY_CATEGORIES.map(cat => `
+    <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)">
+      <input type="checkbox" ${(n[channel].categories||[]).includes(cat.key)?'checked':''} onchange="toggleNotifyCategory('${scope}','${channel}','${cat.key}',this.checked)"> ${cat.label}
+    </label>`).join('');
+  const destInput = isEmail
+    ? `<input type="text" class="inp" placeholder="Destinatários, separados por vírgula" value="${esc(n.email.recipients||'')}" onchange="updNotifyField('${scope}','email','recipients',this.value)" style="width:100%;margin-bottom:6px">`
+    : `<input type="text" class="inp" placeholder="Chat ID(s) do Telegram — um ou vários, separados por vírgula" autocomplete="off" value="${esc(n.telegram.chatId||'')}" onchange="updNotifyField('${scope}','telegram','chatId',this.value)" style="width:100%;margin-bottom:6px">`;
+  return `<div style="margin-bottom:${isEmail?'12px':'0'}">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <button class="tgl ${n[channel].enabled?'on':''}" onclick="toggleNotifyEnabled('${scope}','${channel}')"></button>
+      <span style="font-size:12px;font-weight:600">${isEmail?'E-mail':'Telegram'}</span>
+    </div>
+    ${destInput}
+    <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Tipos de alerta</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${categoriesHtml}</div>
+    <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Níveis</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${levelsHtml}</div>
+    <button class="btn" style="font-size:11px" onclick="testNotify('${scope}','${channel}')">Testar</button>
+  </div>`;
 }
 
 function groupNotifyHtml(gr) {
   const n = ensureGroupNotify(gr);
   const open = !!notifyGrpOpen[gr.id];
-  const levelsHtml = (channel) => NOTIFY_LEVELS.map(lv => `
-    <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)">
-      <input type="checkbox" ${(n[channel].levels||[]).includes(lv.key)?'checked':''} onchange="toggleGroupNotifyLevel('${gr.id}','${channel}','${lv.key}',this.checked)"> ${lv.label}
-    </label>`).join('');
-  const categoriesHtml = (channel) => NOTIFY_CATEGORIES.map(cat => `
-    <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)">
-      <input type="checkbox" ${(n[channel].categories||[]).includes(cat.key)?'checked':''} onchange="toggleGroupNotifyCategory('${gr.id}','${channel}','${cat.key}',this.checked)"> ${cat.label}
-    </label>`).join('');
   return `<div class="grp-cfg" style="margin-top:8px;background:var(--surf2)">
     <div class="grp-cfg-hd" onclick="toggleNotifyGrp('${gr.id}')" style="cursor:pointer;user-select:none;padding:8px 10px">
       <div style="display:flex;align-items:center;gap:8px;flex:1">
-        <span style="flex:1;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">${icoBell} Notificações deste grupo</span>
+        <span style="flex:1;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">${icoBell} Notificações independentes deste grupo</span>
       </div>
       <svg id="notifygrpchev-${gr.id}" class="grp-chev ${open?'open':''}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
     <div id="notifygrpbody-${gr.id}" style="display:${open?'':'none'};padding:8px 10px">
-      <div style="margin-bottom:12px">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <button class="tgl ${n.email.enabled?'on':''}" onclick="toggleGroupNotifyEnabled('${gr.id}','email')"></button>
-          <span style="font-size:12px;font-weight:600">E-mail</span>
-        </div>
-        <input type="text" class="inp" placeholder="Destinatários, separados por vírgula" value="${esc(n.email.recipients||'')}" onchange="updGroupNotify('${gr.id}','email','recipients',this.value)" style="width:100%;margin-bottom:6px">
-        <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Tipos de alerta</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${categoriesHtml('email')}</div>
-        <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Níveis</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${levelsHtml('email')}</div>
-        <button class="btn" style="font-size:11px" onclick="testGroupNotify('${gr.id}','email')">Testar</button>
-      </div>
-      <div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-          <button class="tgl ${n.telegram.enabled?'on':''}" onclick="toggleGroupNotifyEnabled('${gr.id}','telegram')"></button>
-          <span style="font-size:12px;font-weight:600">Telegram</span>
-        </div>
-        <input type="text" class="inp" placeholder="Chat ID" autocomplete="off" value="${esc(n.telegram.chatId||'')}" onchange="updGroupNotify('${gr.id}','telegram','chatId',this.value)" style="width:100%;margin-bottom:6px">
-        <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Tipos de alerta</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${categoriesHtml('telegram')}</div>
-        <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Níveis</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${levelsHtml('telegram')}</div>
-        <button class="btn" style="font-size:11px" onclick="testGroupNotify('${gr.id}','telegram')">Testar</button>
-      </div>
+      <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do <b>envio geral</b> (em Configurações → Central de Notificações), este grupo pode ter destinos próprios — os dois funcionam ao mesmo tempo, sem conflito.</div>
+      ${notifyChannelBlockHtml(gr.id, n, 'email')}
+      ${notifyChannelBlockHtml(gr.id, n, 'telegram')}
     </div>
   </div>`;
 }
 
-async function testGroupNotify(gId, channel) {
-  const gr = cfg.groups.find(g => g.id === gId);
-  if (!gr) return;
-  const n = ensureGroupNotify(gr)[channel];
-  const testMsg = `Teste do PlayMonitor — grupo "${gr.name}"`;
+function parseChatIds(str) { return (str||'').split(/[,;\n]/).map(s=>s.trim()).filter(Boolean); }
+
+async function testNotify(scope, channel) {
+  const n = notifyScopeObj(scope);
+  if (!n) return;
+  const label = scope === 'all' ? 'envio geral' : `grupo "${cfg.groups.find(g=>g.id===scope)?.name||''}"`;
+  const testMsg = `Teste do PlayMonitor — ${label}`;
   if (channel === 'email') {
-    const recipients = (n.recipients||'').split(',').map(s=>s.trim()).filter(Boolean);
+    const recipients = (n.email.recipients||'').split(',').map(s=>s.trim()).filter(Boolean);
     if (!recipients.length) { alert('Preencha os destinatários de e-mail primeiro.'); return; }
-    if (!cfg.smtp?.host) { alert('Configure o servidor SMTP primeiro (acima, em Notificações).'); return; }
-    const res = await window.notifyAPI.sendEmail({ smtp: cfg.smtp, to: recipients, subject: testMsg, text: 'Se você recebeu isso, o e-mail deste grupo está funcionando.' });
+    if (!cfg.smtp?.host) { alert('Configure o servidor SMTP primeiro (em Credenciais, no topo de Notificações).'); return; }
+    const res = await window.notifyAPI.sendEmail({ smtp: cfg.smtp, to: recipients, subject: testMsg, text: 'Se você recebeu isso, este destino de e-mail está funcionando.' });
     alert(res.success ? 'E-mail de teste enviado.' : 'Falha: ' + res.error);
   } else {
-    if (!n.chatId) { alert('Preencha o Chat ID do Telegram primeiro.'); return; }
-    if (!cfg.telegramBotToken) { alert('Configure o token do bot primeiro (acima, em Notificações).'); return; }
-    try {
-      const res = await fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: n.chatId, text: testMsg + '\nSe você recebeu isso, o Telegram deste grupo está funcionando.' }),
-      });
-      const body = await res.json();
-      alert(res.ok ? 'Mensagem de teste enviada.' : 'Falha: ' + (body.description || res.status));
-    } catch(e) { alert('Falha: ' + e.message); }
+    const chatIds = parseChatIds(n.telegram.chatId);
+    if (!chatIds.length) { alert('Preencha ao menos um Chat ID do Telegram primeiro.'); return; }
+    if (!cfg.telegramBotToken) { alert('Configure o token do bot primeiro (em Credenciais, no topo de Notificações).'); return; }
+    const results = await Promise.all(chatIds.map(async id => {
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: id, text: testMsg + '\nSe você recebeu isso, este Chat ID está funcionando.' }),
+        });
+        const body = await res.json();
+        return { id, ok: res.ok, err: body.description };
+      } catch(e) { return { id, ok: false, err: e.message }; }
+    }));
+    const fails = results.filter(r => !r.ok);
+    alert(fails.length
+      ? `Falha em ${fails.length}/${results.length} Chat ID(s): ` + fails.map(f=>`${f.id} (${f.err||'erro desconhecido'})`).join('; ')
+      : `Mensagem de teste enviada com sucesso para ${results.length} Chat ID(s).`);
   }
 }
 
@@ -4576,6 +4595,9 @@ function renderNotifyGlobalFields() {
   document.getElementById('smtpPass').value = cfg.smtp?.pass || '';
   document.getElementById('smtpFrom').value = cfg.smtp?.from || '';
   document.getElementById('telegramToken').value = cfg.telegramBotToken || '';
+  const n = ensureGlobalNotify();
+  const body = document.getElementById('notifyAllBody');
+  if (body) body.innerHTML = notifyChannelBlockHtml('all', n, 'email') + notifyChannelBlockHtml('all', n, 'telegram');
 }
 
 function renderStnList() {
@@ -4955,26 +4977,33 @@ function eventCategory(condKey) {
   return 'generator';
 }
 
-function ensureGroupNotify(gr) {
-  if (!gr.notify) gr.notify = {};
-  if (!gr.notify.email) gr.notify.email = { enabled: false, recipients: '', levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
-  if (!gr.notify.telegram) gr.notify.telegram = { enabled: false, chatId: '', levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
+function ensureNotifyChannels(obj) {
+  if (!obj.email) obj.email = { enabled: false, recipients: '', levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
+  if (!obj.telegram) obj.telegram = { enabled: false, chatId: '', levels: ['crit','high'], categories: [...NOTIFY_ALL_CATEGORIES] };
   // configs salvas antes desse campo existir — assume "recebe tudo" (comportamento anterior)
-  if (!gr.notify.email.categories) gr.notify.email.categories = [...NOTIFY_ALL_CATEGORIES];
-  if (!gr.notify.telegram.categories) gr.notify.telegram.categories = [...NOTIFY_ALL_CATEGORIES];
-  return gr.notify;
+  if (!obj.email.categories) obj.email.categories = [...NOTIFY_ALL_CATEGORIES];
+  if (!obj.telegram.categories) obj.telegram.categories = [...NOTIFY_ALL_CATEGORIES];
+  return obj;
 }
+function ensureGroupNotify(gr) { if (!gr.notify) gr.notify = {}; return ensureNotifyChannels(gr.notify); }
+function ensureGlobalNotify() { if (!cfg.notifyAll) cfg.notifyAll = {}; return ensureNotifyChannels(cfg.notifyAll); }
 
-async function sendTelegramAlert(chatId, text) {
-  if (!cfg.telegramBotToken || !chatId) return;
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text }),
-    });
-    if (!res.ok) console.error('[telegram] falha ao enviar:', await res.text());
-  } catch(e) { console.error('[telegram] falha ao enviar:', e.message); }
+// `chatIdField` é o valor bruto salvo (um ou vários Chat IDs, separados por
+// vírgula/;/quebra de linha — ver parseChatIds) — envia a mesma mensagem
+// pra cada um em paralelo, sem deixar um ID inválido travar os outros.
+async function sendTelegramAlert(chatIdField, text) {
+  const ids = parseChatIds(chatIdField);
+  if (!cfg.telegramBotToken || !ids.length) return;
+  await Promise.all(ids.map(async id => {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: id, text }),
+      });
+      if (!res.ok) console.error('[telegram] falha ao enviar para', id, ':', await res.text());
+    } catch(e) { console.error('[telegram] falha ao enviar para', id, ':', e.message); }
+  }));
 }
 
 async function sendEmailAlert(recipients, subject, text) {
@@ -4985,13 +5014,7 @@ async function sendEmailAlert(recipients, subject, text) {
   } catch(e) { console.error('[email] falha ao enviar:', e.message); }
 }
 
-function notifyGroupOfEvent(genId, level, condKey, msg, detail) {
-  const gr = getNotifyGroupFor(genId);
-  if (!gr) return;
-  const notify = ensureGroupNotify(gr);
-  const category = eventCategory(condKey);
-  const text = detail ? `${msg}\n${detail}` : msg;
-
+function dispatchNotify(notify, level, category, msg, text) {
   if (notify.email.enabled && (notify.email.levels||[]).includes(level) && (notify.email.categories||[]).includes(category)) {
     const recipients = (notify.email.recipients||'').split(',').map(s=>s.trim()).filter(Boolean);
     if (recipients.length) sendEmailAlert(recipients, msg, text);
@@ -4999,6 +5022,18 @@ function notifyGroupOfEvent(genId, level, condKey, msg, detail) {
   if (notify.telegram.enabled && (notify.telegram.levels||[]).includes(level) && (notify.telegram.categories||[]).includes(category) && notify.telegram.chatId) {
     sendTelegramAlert(notify.telegram.chatId, text);
   }
+}
+
+// Todo evento passa pelos DOIS destinos, sem exclusão mútua: o envio geral
+// (cfg.notifyAll, cobre tudo) e a notificação independente do grupo dono do
+// evento (se ele tiver uma configurada) — de propósito, pra alguém poder
+// acompanhar tudo enquanto o responsável local pelo grupo recebe só o dele.
+function notifyGroupOfEvent(genId, level, condKey, msg, detail) {
+  const category = eventCategory(condKey);
+  const text = detail ? `${msg}\n${detail}` : msg;
+  dispatchNotify(ensureGlobalNotify(), level, category, msg, text);
+  const gr = getNotifyGroupFor(genId);
+  if (gr) dispatchNotify(ensureGroupNotify(gr), level, category, msg, text);
 }
 
 function updateBell() {
