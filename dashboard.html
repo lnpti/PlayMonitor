@@ -91,6 +91,11 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .modal-body{padding:14px;overflow-y:auto;flex:1}
 .modal-ft{display:flex;gap:8px;align-items:center;padding:11px 18px;border-top:1px solid var(--bdr);background:var(--surf2);border-radius:0 0 var(--r) var(--r);flex-shrink:0;flex-wrap:wrap}
 .modal-ft-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.cfg-tabs{display:flex;gap:4px;padding:4px;background:var(--surf2);border:1px solid var(--bdr);border-radius:var(--rs);margin-bottom:12px}
+.cfg-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border:none;background:transparent;color:var(--muted);font-size:12px;font-weight:600;border-radius:calc(var(--rs) - 2px);cursor:pointer;transition:background .15s,color .15s}
+.cfg-tab:hover{color:var(--txt)}
+.cfg-tab.active{background:var(--accent);color:#04121c}
+.cfg-tab.active svg{stroke:#04121c}
 .modal-close{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--rs);border:1px solid var(--bdr);background:transparent;color:var(--txt);cursor:pointer;flex-shrink:0}
 .modal-close:hover{background:var(--crit-bg);border-color:var(--crit);color:var(--crit)}
 .chevron{transition:transform .2s}
@@ -789,56 +794,69 @@ body.dragging-group *{cursor:grabbing!important}
       </button>
     </div>
     <div class="modal-body">
-      <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-        <div style="display:flex;align-items:center;gap:9px">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          <div>
-            <div style="font-weight:600">Atualizações</div>
-            <div style="font-size:11px;color:var(--muted)" id="cfgAppVersion">PlayMonitor</div>
-          </div>
+      <div class="cfg-tabs">
+        <button class="cfg-tab active" id="cfgTabBtn-settings" onclick="setCfgTab('settings')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Configurações
+        </button>
+        <button class="cfg-tab" id="cfgTabBtn-notify" onclick="setCfgTab('notify')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
+          Central de Notificações
+        </button>
+        <button class="cfg-tab" id="cfgTabBtn-updates" onclick="setCfgTab('updates')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Atualizações
+        </button>
+      </div>
+
+      <div id="cfgPanel-settings" class="cfg-panel">
+        <div class="stn-list" id="stnList"></div>
+      </div>
+
+      <div id="cfgPanel-notify" class="cfg-panel" style="display:none">
+        <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:8px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
+          <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
+          <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap">
+            <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
+          </label>
         </div>
-        <div style="display:flex;align-items:center;gap:10px">
-          <span id="updateStatus" style="font-size:11px;color:var(--muted)"></span>
-          <button class="btn" id="updateBtn" onclick="checkForUpdates()" title="Verificar atualizações">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            Verificar atualizações
-          </button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
+          <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
+          <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
+        </div>
+        <input type="text" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
+        <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+        <div class="lbl" style="margin-bottom:2px">2. Envio geral (todos os grupos)</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos, de uma vez só. Ligue/desligue por canal abaixo.</div>
+        <div id="notifyAllBody"></div>
+        <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+        <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do envio geral acima, cada grupo pode ter seus próprios destinos — os dois funcionam ao mesmo tempo, sem conflito.</div>
+        <div id="notifyGroupsList"></div>
+      </div>
+
+      <div id="cfgPanel-updates" class="cfg-panel" style="display:none">
+        <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <div style="display:flex;align-items:center;gap:9px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <div>
+              <div style="font-weight:600">Atualizações</div>
+              <div style="font-size:11px;color:var(--muted)" id="cfgAppVersion">PlayMonitor</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span id="updateStatus" style="font-size:11px;color:var(--muted)"></span>
+            <button class="btn" id="updateBtn" onclick="checkForUpdates()" title="Verificar atualizações">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Verificar atualizações
+            </button>
+          </div>
         </div>
       </div>
-      <div class="grp-cfg" id="notifyGlobalCfg">
-        <div class="grp-cfg-hd" onclick="toggleNotifyGlobalCfg()" style="cursor:pointer;user-select:none">
-          <div style="display:flex;align-items:center;gap:8px;flex:1">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.4;flex-shrink:0"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
-            <span style="flex:1;font-weight:600">Central de Notificações</span>
-          </div>
-          <svg id="notifyGlobalChev" class="grp-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-        </div>
-        <div id="notifyGlobalBody" style="display:none;padding:10px 4px 4px">
-          <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
-          <div style="font-size:10px;color:var(--muted);margin-bottom:8px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo.</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
-            <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap">
-              <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
-            </label>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
-            <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
-            <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
-          </div>
-          <input type="text" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
-          <div style="height:1px;background:var(--bd);margin:14px 0"></div>
-          <div class="lbl" style="margin-bottom:2px">2. Envio geral (todos os grupos)</div>
-          <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos, de uma vez só. Ligue/desligue por canal abaixo.</div>
-          <div id="notifyAllBody"></div>
-          <div style="height:1px;background:var(--bd);margin:14px 0"></div>
-          <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
-          <div style="font-size:10px;color:var(--muted)">Além do envio geral acima, cada grupo pode ter seus próprios destinos — configure dentro de cada grupo, mais abaixo. Os dois funcionam ao mesmo tempo, sem conflito.</div>
-        </div>
-      </div>
-      <div class="stn-list" id="stnList"></div>
     </div>
     <div class="modal-ft">
       <button class="btn btn-p" onclick="addGroup()">
@@ -4252,7 +4270,7 @@ function renderGenSection(gen, gs, opts = {}) {
   // antes de cada clique (ver sendGenControlCmd).
   const controlHost = genControlHost(gen);
   const controlRow = controlHost ? `
-    <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)">
+    <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bdr)">
       <div class="sec-lbl" style="margin-bottom:5px">Controle Remoto</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap" onclick="event.stopPropagation()">
         <button class="btn" style="font-size:11px;color:var(--good)" onclick="sendGenControlCmd('${gen.id}','start')">▶ Ligar</button>
@@ -4416,11 +4434,9 @@ function toggleCfgGrp(gId) {
 }
 
 // Recolhe tudo de uma vez: grupos, rádios, geradores (de grupo e exclusivos
-// de rádio) e as seções de notificação — não só o nível de grupo, senão ao
-// reabrir um grupo o usuário encontraria as rádios dele ainda expandidas.
-// A seção "Notificações" global é HTML estático (não faz parte do que
-// renderStnList() reconstrói), então precisa do mesmo toque direto no DOM
-// que toggleNotifyGlobalCfg() já faz — só mudar a variável não bastaria.
+// de rádio) e os blocos de notificação independente por grupo (esses vivem
+// na aba "Central de Notificações" agora, mas o estado de aberto/fechado
+// continua o mesmo por grupo, então "Recolher Todos" ainda alcança eles).
 function collapseAllCfgCards() {
   cfg.groups.forEach(gr => {
     cfgGrpCollapsed[gr.id] = true;
@@ -4431,20 +4447,24 @@ function collapseAllCfgCards() {
       (s.generators||[]).forEach(gen => { cfgGenCollapsed[gen.id] = true; });
     });
   });
-  notifyGlobalOpen = false;
-  const notifyBody = document.getElementById('notifyGlobalBody');
-  const notifyChev = document.getElementById('notifyGlobalChev');
-  if (notifyBody) notifyBody.style.display = 'none';
-  if (notifyChev) notifyChev.classList.remove('open');
   renderStnList();
 }
 
-let notifyGlobalOpen = false;
-function toggleNotifyGlobalCfg() {
-  notifyGlobalOpen = !notifyGlobalOpen;
-  document.getElementById('notifyGlobalBody').style.display = notifyGlobalOpen ? '' : 'none';
-  document.getElementById('notifyGlobalChev').classList.toggle('open', notifyGlobalOpen);
+// As 3 abas de Configurações são só show/hide de painéis já presentes no
+// DOM (nada é recriado ao trocar de aba) — os dados de cada painel são
+// mantidos em sincronia por renderStnList()/renderNotifyGlobalFields(), que
+// já rodam independente de qual aba está visível no momento.
+let cfgActiveTab = 'settings';
+function setCfgTab(tab) {
+  cfgActiveTab = tab;
+  ['settings','notify','updates'].forEach(t => {
+    const panel = document.getElementById('cfgPanel-' + t);
+    const btn = document.getElementById('cfgTabBtn-' + t);
+    if (panel) panel.style.display = t === tab ? '' : 'none';
+    if (btn) btn.classList.toggle('active', t === tab);
+  });
 }
+
 function updSmtp(k, v) { if (!cfg.smtp) cfg.smtp = {}; cfg.smtp[k] = v; }
 function updTelegramToken(v) { cfg.telegramBotToken = v; }
 
@@ -4535,18 +4555,23 @@ function notifyChannelBlockHtml(scope, n, channel) {
   </div>`;
 }
 
+// Um bloco por grupo, listado dentro da aba Central de Notificações (não
+// mais dentro do card do grupo na aba Configurações) — por isso o cabeçalho
+// mostra o nome do grupo, senão ficaria impossível saber de qual grupo é
+// cada bloco numa lista plana.
 function groupNotifyHtml(gr) {
   const n = ensureGroupNotify(gr);
   const open = !!notifyGrpOpen[gr.id];
+  const stnCount = gr.stations.length;
   return `<div class="grp-cfg" style="margin-top:8px;background:var(--surf2)">
     <div class="grp-cfg-hd" onclick="toggleNotifyGrp('${gr.id}')" style="cursor:pointer;user-select:none;padding:8px 10px">
       <div style="display:flex;align-items:center;gap:8px;flex:1">
-        <span style="flex:1;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">${icoBell} Notificações independentes deste grupo</span>
+        <span style="flex:1;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">${icoBell} ${esc(gr.name)} <span style="font-weight:400;color:var(--muted);font-size:11px">(${stnCount} rádio${stnCount!==1?'s':''})</span></span>
       </div>
       <svg id="notifygrpchev-${gr.id}" class="grp-chev ${open?'open':''}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
     <div id="notifygrpbody-${gr.id}" style="display:${open?'':'none'};padding:8px 10px">
-      <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do <b>envio geral</b> (em Configurações → Central de Notificações), este grupo pode ter destinos próprios — os dois funcionam ao mesmo tempo, sem conflito.</div>
+      <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do <b>envio geral</b> (logo acima), este grupo pode ter destinos próprios — os dois funcionam ao mesmo tempo, sem conflito.</div>
       ${notifyChannelBlockHtml(gr.id, n, 'email')}
       ${notifyChannelBlockHtml(gr.id, n, 'telegram')}
     </div>
@@ -4598,6 +4623,13 @@ function renderNotifyGlobalFields() {
   const n = ensureGlobalNotify();
   const body = document.getElementById('notifyAllBody');
   if (body) body.innerHTML = notifyChannelBlockHtml('all', n, 'email') + notifyChannelBlockHtml('all', n, 'telegram');
+  renderNotifyGroupsList();
+}
+
+function renderNotifyGroupsList() {
+  const el = document.getElementById('notifyGroupsList');
+  if (!el) return;
+  el.innerHTML = cfg.groups.map(gr => groupNotifyHtml(gr)).join('') || '<div style="font-size:11px;color:var(--muted)">Nenhum grupo cadastrado ainda.</div>';
 }
 
 function renderStnList() {
@@ -4629,7 +4661,6 @@ function renderStnList() {
         </div>
         <div class="grp-cfg-stns">${gr.stations.map(s => stnRowHtml(s, gr.id)).join('') || '<div style="font-size:12px;color:var(--muted);padding:4px 0">Nenhuma rádio neste grupo.</div>'}</div>
         <div class="grp-cfg-foot"><button class="btn btn-p" onclick="addStation('${gr.id}')">+ Rádio</button></div>
-        ${groupNotifyHtml(gr)}
       </div>
     </div>`;
   }).join('');
