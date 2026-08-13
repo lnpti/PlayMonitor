@@ -96,6 +96,7 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .cfg-tab:hover{color:var(--txt)}
 .cfg-tab.active{background:var(--accent);color:#04121c}
 .cfg-tab.active svg{stroke:#04121c}
+.notify-ch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start}
 .modal-close{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--rs);border:1px solid var(--bdr);background:transparent;color:var(--txt);cursor:pointer;flex-shrink:0}
 .modal-close:hover{background:var(--crit-bg);border-color:var(--crit);color:var(--crit)}
 .chevron{transition:transform .2s}
@@ -4541,16 +4542,16 @@ function notifyChannelBlockHtml(scope, n, channel) {
   const destInput = isEmail
     ? `<input type="text" class="inp" placeholder="Destinatários, separados por vírgula" value="${esc(n.email.recipients||'')}" onchange="updNotifyField('${scope}','email','recipients',this.value)" style="width:100%;margin-bottom:6px">`
     : telegramIdsBlockHtml(scope, n);
-  return `<div style="margin-bottom:${isEmail?'12px':'0'}">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+  return `<div style="border:1px solid var(--bdr);border-radius:var(--rs);padding:10px;background:var(--surf)">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
       <button class="tgl ${n[channel].enabled?'on':''}" onclick="toggleNotifyEnabled('${scope}','${channel}')"></button>
       <span style="font-size:12px;font-weight:600">${isEmail?'E-mail':'Telegram'}</span>
     </div>
     ${destInput}
     <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Tipos de alerta</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${categoriesHtml}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${categoriesHtml}</div>
     <div style="font-size:10px;color:var(--muted);margin-bottom:3px">Níveis</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">${levelsHtml}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${levelsHtml}</div>
     <button class="btn" style="font-size:11px" onclick="testNotify('${scope}','${channel}')">Testar</button>
   </div>`;
 }
@@ -4607,8 +4608,10 @@ function groupNotifyHtml(gr) {
     </div>
     <div id="notifygrpbody-${gr.id}" style="display:${open?'':'none'};padding:8px 10px">
       <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do <b>envio geral</b> (logo acima), este grupo pode ter destinos próprios — os dois funcionam ao mesmo tempo, sem conflito.</div>
-      ${notifyChannelBlockHtml(gr.id, n, 'email')}
-      ${notifyChannelBlockHtml(gr.id, n, 'telegram')}
+      <div class="notify-ch-grid">
+        ${notifyChannelBlockHtml(gr.id, n, 'email')}
+        ${notifyChannelBlockHtml(gr.id, n, 'telegram')}
+      </div>
     </div>
   </div>`;
 }
@@ -4658,7 +4661,7 @@ function renderNotifyGlobalFields() {
   document.getElementById('telegramToken').value = cfg.telegramBotToken || '';
   const n = ensureGlobalNotify();
   const body = document.getElementById('notifyAllBody');
-  if (body) body.innerHTML = notifyChannelBlockHtml('all', n, 'email') + notifyChannelBlockHtml('all', n, 'telegram');
+  if (body) body.innerHTML = `<div class="notify-ch-grid">${notifyChannelBlockHtml('all', n, 'email')}${notifyChannelBlockHtml('all', n, 'telegram')}</div>`;
   renderNotifyGroupsList();
 }
 
