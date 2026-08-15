@@ -3270,10 +3270,23 @@ function moveGroupDrag(clientX, clientY) {
   if (!groupDragState) return;
   const { el } = groupDragState;
   const target = document.elementFromPoint(clientX, clientY);
-  if (!target) return;
-  const col = target.closest('.stn-col');
+  let col = target && target.closest('.stn-col');
+  if (!col) {
+    // Nada sob o cursor pertence a uma coluna — acontece o tempo todo ao
+    // arrastar pra baixo do último grupo, já que a coluna (align-items:
+    // flex-start) não tem altura extra além do próprio conteúdo: passar do
+    // fim do último grupo por qualquer margem, por menor que seja, cai fora
+    // de qualquer .stn-col e a soltura "no fim da lista" nunca se registra.
+    // Acha a coluna pela posição horizontal do cursor em vez de depender só
+    // do elemento físico embaixo do ponteiro.
+    const cols = Array.from(document.querySelectorAll('#stnGrid > .stn-col'));
+    col = cols.find(c => {
+      const r = c.getBoundingClientRect();
+      return clientX >= r.left && clientX <= r.right;
+    });
+  }
   if (!col) return;
-  const overGroup = target.closest('.group');
+  const overGroup = target && target.closest('.group');
   if (overGroup && overGroup !== el) {
     const rect = overGroup.getBoundingClientRect();
     const before = clientY < rect.top + rect.height / 2;
