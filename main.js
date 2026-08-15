@@ -318,7 +318,7 @@ ipcMain.handle('snmp-get', async (event, { host, port, community, oids }) => {
 // sobreviver a um localStorage/perfil do Chromium corrompido, não só a
 // uma edição ruim salva sem querer — se o backup morasse no mesmo lugar
 // que pode corromper, não protegeria contra o cenário que mais importa.
-const BACKUP_RETENTION_COUNT = 30; // ~1 mês de backups diários
+const BACKUP_RETENTION_DAYS = 7; // por idade, não por contagem — salvar várias vezes no mesmo dia não deve custar dias de histórico
 function getBackupDir() {
   const dir = path.join(app.getPath('userData'), 'backups');
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -331,10 +331,11 @@ ipcMain.handle('backup-save', async (event, jsonString) => {
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     const filePath = path.join(dir, `config-${ts}.json`);
     fs.writeFileSync(filePath, jsonString, 'utf8');
-    const files = fs.readdirSync(dir).filter(f => f.startsWith('config-') && f.endsWith('.json')).sort();
-    while (files.length > BACKUP_RETENTION_COUNT) {
-      const old = files.shift();
-      try { fs.unlinkSync(path.join(dir, old)); } catch (e) {}
+    const cutoff = Date.now() - BACKUP_RETENTION_DAYS * 24 * 3600 * 1000;
+    const files = fs.readdirSync(dir).filter(f => f.startsWith('config-') && f.endsWith('.json'));
+    for (const f of files) {
+      const fp = path.join(dir, f);
+      try { if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp); } catch (e) {}
     }
     return { success: true, path: filePath };
   } catch (e) {
