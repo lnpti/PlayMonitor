@@ -4245,8 +4245,11 @@ function renderGenSection(gen, gs, opts = {}) {
     ? `<span class="pill ${d.modeStr==='AUTO'?'on':'wn'}" style="font-size:9px;padding:2px 8px;font-weight:800;letter-spacing:.05em">${d.modeStr}</span>` : '';
 
   // Combustível no cabeçalho — só quando o gerador reporta esse dado, pra dar
-  // pra ver o nível sem precisar expandir o card.
-  const fuelClsHd = v => v==null?'n':v<30?'cr':v<50?'wn':'ok';
+  // pra ver o nível sem precisar expandir o card. Mesmos limiares do alerta
+  // de verdade (fuelCrit <30%, fuelWarn <50%), não um limiar inventado só
+  // pra cor — e usa as classes de pill que realmente existem (on/wn/off),
+  // "ok"/"cr" não são modificadores válidos e caíam na cor neutra.
+  const fuelClsHd = v => v==null?'n':v<30?'off':v<50?'wn':'on';
   const fuelBadge = d?.fuel != null
     ? `<span class="pill ${fuelClsHd(d.fuel)}" style="font-size:9px;padding:2px 8px;font-weight:800;display:inline-flex;align-items:center;gap:4px" title="Combustível">${icoFuel}${d.fuel}%</span>` : '';
 
