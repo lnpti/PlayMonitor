@@ -20,7 +20,8 @@
     "publish": {
       "provider": "github",
       "owner": "lnpti",
-      "repo": "PlayMonitor"
+      "repo": "PlayMonitor",
+      "draft": false
     },
     "directories": {
       "output": "dist"
