@@ -3498,6 +3498,28 @@ function isInNightPowerWindow(stn) {
 function currentPwrLowThreshold(stn) {
   return isInNightPowerWindow(stn) ? (stn.pwrNightLowPct ?? 50) : (stn.pwrDayLowPct ?? 75);
 }
+
+// Relógio do transmissor não bate certinho com o do PC, e a potência em si
+// leva uns minutos pra subir/descer depois do horário programado — nesses
+// poucos minutos ao redor da troca, o valor lido pode estar "no meio do
+// caminho" e cair abaixo do limiar errado (ex.: já entrou no horário
+// diurno mas a potência ainda não terminou de subir). Por isso, dentro da
+// margem, o alerta de potência baixa simplesmente não é avaliado — nem
+// disparado, nem "recuperado" — até a poeira baixar.
+const PWR_TRANSITION_MARGIN_MIN = 3;
+function inPowerTransitionMargin(stn) {
+  if (!stn.nightPowerReduction) return false;
+  const start = stn.nightPowerStart ?? 22;
+  const end = stn.nightPowerEnd ?? 6;
+  if (start === end) return false; // sem troca real (janela cobre o dia todo)
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nearBoundary = (h) => {
+    const diff = Math.abs(nowMin - h * 60);
+    return Math.min(diff, 1440 - diff) <= PWR_TRANSITION_MARGIN_MIN;
+  };
+  return nearBoundary(start) || nearBoundary(end);
+}
 function evaluateStnRFAlerts(stn) {
   if (!live[stn.id]?.data) return; // sem dado novo (ex.: offline) — não mexe no estado dos alertas de RF
   if (!genAlertSt[stn.id]) genAlertSt[stn.id] = { pending:{}, active:{}, fetchFailCount:0, prevData:null };
@@ -3600,26 +3622,32 @@ function evaluateStnRFAlerts(stn) {
   }
 
   // ── Potência abaixo do limiar (diurno ou noturno, conforme a janela
-  // configurada — nunca "sem alertar de vez", só um limiar mais baixo). ──
-  const pwrLowThreshold = currentPwrLowThreshold(stn);
-  if (now0.pwrPct != null && now0.pwrPct < pwrLowThreshold) {
-    if (!gs.pending.pwrLow && !gs.active.pwrLow)
-      setPendingAlert(stn.id, 'pwrLow', ALERT_DELAYS.pwrLow, () => {
-        const cur = extract();
-        const thr = currentPwrLowThreshold(stn);
-        if (cur.pwrPct != null && cur.pwrPct < thr) {
-          genAlertSt[stn.id].active.pwrLow = true;
-          const isNight = isInNightPowerWindow(stn);
-          addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrLow',
-            `${stnLabel}: POTÊNCIA ABAIXO DO ESPERADO${isNight ? ' (noturno)' : ''} — ${cur.pwrPct.toFixed(0)}% (limite: ${thr}%)`,
-            'Se for uma queda real, verifique o transmissor. Se for intencional, ajuste os limiares em Configurações.');
-        }
-      });
-  } else {
-    clearPendingAlert(stn.id, 'pwrLow');
-    if (gs.active.pwrLow) {
-      gs.active.pwrLow = false;
-      addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrLow', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${now0.pwrPct.toFixed(0)}%`:''));
+  // configurada — nunca "sem alertar de vez", só um limiar mais baixo).
+  // Dentro da margem de transição (±3min do horário de entrada/saída da
+  // redução noturna) não avalia nada — nem dispara, nem "recupera" — pra
+  // não confundir o tempo de rampa da potência com uma falha de verdade. ──
+  if (!inPowerTransitionMargin(stn)) {
+    const pwrLowThreshold = currentPwrLowThreshold(stn);
+    if (now0.pwrPct != null && now0.pwrPct < pwrLowThreshold) {
+      if (!gs.pending.pwrLow && !gs.active.pwrLow)
+        setPendingAlert(stn.id, 'pwrLow', ALERT_DELAYS.pwrLow, () => {
+          if (inPowerTransitionMargin(stn)) return; // entrou na margem enquanto o debounce corria
+          const cur = extract();
+          const thr = currentPwrLowThreshold(stn);
+          if (cur.pwrPct != null && cur.pwrPct < thr) {
+            genAlertSt[stn.id].active.pwrLow = true;
+            const isNight = isInNightPowerWindow(stn);
+            addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrLow',
+              `${stnLabel}: POTÊNCIA ABAIXO DO ESPERADO${isNight ? ' (noturno)' : ''} — ${cur.pwrPct.toFixed(0)}% (limite: ${thr}%)`,
+              'Se for uma queda real, verifique o transmissor. Se for intencional, ajuste os limiares em Configurações.');
+          }
+        });
+    } else {
+      clearPendingAlert(stn.id, 'pwrLow');
+      if (gs.active.pwrLow) {
+        gs.active.pwrLow = false;
+        addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrLow', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${now0.pwrPct.toFixed(0)}%`:''));
+      }
     }
   }
 
