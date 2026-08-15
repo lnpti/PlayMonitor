@@ -4266,7 +4266,7 @@ function renderGenSection(gen, gs, opts = {}) {
   }
 
   const genChevSvg = '<svg id="genchev-' + gen.id + '" class="grp-chev' + (collapsed ? '' : ' open') + '" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
-  const bar = '<div class="sec-bar sec-bar-gen" style="cursor:pointer;user-select:none">' + icoBolt + '<span class="sec-bar-lbl">' + esc(gen.name||'Gerador') + '</span>' + modeBadge + fuelBadge + badge + genChevSvg + '</div>';
+  const bar = '<div class="sec-bar sec-bar-gen" style="cursor:pointer;user-select:none">' + icoBolt + '<span class="sec-bar-lbl">' + esc(gen.name||'Gerador') + '</span>' + fuelBadge + modeBadge + badge + genChevSvg + '</div>';
   const genBodyHide = collapsed ? ' style="display:none"' : '';
 
   const viaModbus = !gen.url && gen.modbusHost;
