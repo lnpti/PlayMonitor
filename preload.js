@@ -27,3 +27,9 @@ contextBridge.exposeInMainWorld('backupAPI', {
   save: (jsonString) => ipcRenderer.invoke('backup-save', jsonString),
   openFolder: () => ipcRenderer.invoke('backup-open-folder'),
 });
+
+contextBridge.exposeInMainWorld('secureAPI', {
+  encrypt: (plainText) => ipcRenderer.invoke('secure-encrypt', plainText),
+  decrypt: (cipherB64) => ipcRenderer.invoke('secure-decrypt', cipherB64),
+  isAvailable: () => ipcRenderer.invoke('secure-available'),
+});

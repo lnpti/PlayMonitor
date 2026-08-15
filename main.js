@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
@@ -33,6 +33,24 @@ ipcMain.handle('send-email', async (event, { smtp, to, subject, text }) => {
     return { success: false, error: e.message || String(e) };
   }
 });
+
+// ── Credenciais em repouso (senha SMTP, token do bot, senha de transmissor,
+// community SNMP) ── cifradas com safeStorage (DPAPI no Windows, Keychain no
+// macOS, libsecret no Linux) antes de ir pro localStorage/backup automático,
+// pra não ficarem em texto puro em disco. Amarrado à conta do SO desta
+// máquina — por isso Exportar/Importar (ação manual do usuário) continua em
+// texto puro de propósito, senão a config vira inútil ao mover pra outro PC.
+ipcMain.handle('secure-encrypt', (event, plainText) => {
+  if (typeof plainText !== 'string' || !plainText) return null;
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  return safeStorage.encryptString(plainText).toString('base64');
+});
+ipcMain.handle('secure-decrypt', (event, cipherB64) => {
+  if (typeof cipherB64 !== 'string' || !cipherB64) return null;
+  try { return safeStorage.decryptString(Buffer.from(cipherB64, 'base64')); }
+  catch (e) { return null; }
+});
+ipcMain.handle('secure-available', () => safeStorage.isEncryptionAvailable());
 
 // ── MODBUS TCP (Página 8 do GenComm — Condições de Alarme) ──
 // Unit ID 0 confirmado por teste real contra um DSE855/6120 MKIII (unit id

@@ -910,7 +910,60 @@ let cfg = (() => {
   return defCfg();
 })();
 
-function saveCfgToStorage() { try { localStorage.setItem(SK, JSON.stringify(cfg)); } catch(e){} }
+// ── Credenciais em repouso ──
+// `cfg` em memória é SEMPRE texto puro (senha SMTP, token do Telegram, senha
+// de transmissor, community SNMP) — o resto do app inteiro (fetchStn,
+// sendEmailAlert, os campos de config) lê/escreve esses campos direto, sem
+// saber que existe cifragem. Só na hora de persistir (localStorage/backup
+// automático) é que uma CÓPIA passa pelo safeStorage do Electron (main.js) e
+// vira `{__enc:true, v:"<base64>"}`; ao carregar, o inverso. Amarrado à conta
+// do SO desta máquina — Exportar/Importar continuam em texto puro de
+// propósito (ver exportCfg), senão a config vira inútil em outro PC.
+const SECURE_MARK = '__enc';
+function sensitiveCfgFields(c) {
+  const fields = [];
+  if (c.smtp) fields.push([c.smtp, 'pass']);
+  fields.push([c, 'telegramBotToken']);
+  for (const gr of c.groups || []) {
+    for (const s of gr.stations || []) {
+      fields.push([s, 'authPass']);
+      fields.push([s, 'snmpCommunity']);
+    }
+  }
+  return fields;
+}
+async function encryptCfgForPersist(c) {
+  if (!window.secureAPI) return c;
+  const copy = JSON.parse(JSON.stringify(c));
+  for (const [obj, key] of sensitiveCfgFields(copy)) {
+    const v = obj[key];
+    if (typeof v !== 'string' || !v) continue;
+    const enc = await window.secureAPI.encrypt(v);
+    // se a cifragem não estiver disponível (ex.: Linux sem keyring), mantém
+    // texto puro — melhor um app funcionando sem essa proteção do que perder
+    // a credencial silenciosamente.
+    if (enc) obj[key] = { [SECURE_MARK]: true, v: enc };
+  }
+  return copy;
+}
+async function decryptCfgInPlace(c) {
+  if (!window.secureAPI) return;
+  for (const [obj, key] of sensitiveCfgFields(c)) {
+    const v = obj[key];
+    if (v && typeof v === 'object' && v[SECURE_MARK]) {
+      // não decifrou (ex.: arquivo veio de outra máquina/conta) — some em vez
+      // de deixar o objeto {__enc:...} vazando pros campos de texto da tela.
+      obj[key] = (await window.secureAPI.decrypt(v.v)) ?? '';
+    }
+  }
+}
+
+async function saveCfgToStorage() {
+  try {
+    const toPersist = await encryptCfgForPersist(cfg);
+    localStorage.setItem(SK, JSON.stringify(toPersist));
+  } catch(e){}
+}
 
 const EV_KEY = 'snMon_events_v1';
 const AL_KEY = 'snMon_alerts_v1';
@@ -4853,7 +4906,8 @@ const AUTO_BACKUP_KEY = 'snMon_lastbackup_v1';
 async function autoBackupConfig() {
   if (!window.backupAPI) return;
   try {
-    const res = await window.backupAPI.save(JSON.stringify(cfg));
+    const toPersist = await encryptCfgForPersist(cfg);
+    const res = await window.backupAPI.save(JSON.stringify(toPersist));
     if (res?.success) { try { localStorage.setItem(AUTO_BACKUP_KEY, String(Date.now())); } catch(e) {} updateLastBackupInfo(); }
   } catch(e) {}
 }
@@ -4887,6 +4941,11 @@ function saveCfg() {
 }
 
 /* ── EXPORTAR / IMPORTAR CONFIGURAÇÃO ── */
+// Continua em texto puro de propósito (diferente do localStorage/backup
+// automático, que cifram) — é uma ação manual e explícita do usuário, e o
+// objetivo aqui é portabilidade (mover pra outro PC, restaurar do zero); um
+// blob cifrado com a chave desta máquina ficaria ilegível em qualquer outro
+// lugar, o que quebraria exatamente o propósito do botão.
 function exportCfg() {
   const data = JSON.stringify(cfg, null, 2);
   const blob = new Blob([data], { type: 'application/json' });
@@ -4910,7 +4969,7 @@ function handleImportFile(e) {
   e.target.value = '';
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     let parsed;
     try {
       parsed = JSON.parse(reader.result);
@@ -4934,7 +4993,12 @@ function handleImportFile(e) {
     });
 
     cfg = { ...defCfg(), ...parsed };
-    saveCfgToStorage();
+    // Exportar é sempre texto puro, mas por segurança contra quem importar o
+    // arquivo de backup automático (esse sim cifrado) por engano — decifra
+    // qualquer {__enc} que apareça; se não decifrar (arquivo de outra
+    // máquina), o campo só fica vazio, sem travar a importação.
+    await decryptCfgInPlace(cfg);
+    await saveCfgToStorage();
     live = {}; liveStream = {}; liveGen = {};
     groupCollapsed = {}; cardCollapsed = {}; genCollapsed = {}; rowExpanded = {};
 
@@ -5774,7 +5838,12 @@ function evaluateGenAlerts(gen, gs) {
 }
 
 /* ── INIT ── */
-function init() {
+async function init() {
+  // Primeira coisa: `cfg` pode ter chegado do localStorage com campos ainda
+  // cifrados ({__enc:...}) — decifra em memória antes de qualquer coisa ler
+  // senha SMTP/token/senha de transmissor/community (render dos campos de
+  // config, e o poll de cada rádio, que começa no fim desta função).
+  await decryptCfgInPlace(cfg);
   applyTheme();
   loadAlertState();
   loadGenRunHistory();
