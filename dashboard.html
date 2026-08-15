@@ -5036,8 +5036,9 @@ const ALERT_DELAYS = {
 const FUEL_CRIT_REPEAT_MS = 15 * 60 * 1000; // reenvia o alerta crítico de combustível a cada 15min enquanto <15%
 
 function addEvent(genId, genName, icon, level, condKey, msg, detail) {
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
-  eventLog.unshift({ id, ts: Date.now(), icon, level, condKey, msg, detail: detail||'', genId, genName });
+  const ts = Date.now();
+  const id = `${ts}-${Math.random().toString(36).slice(2,7)}`;
+  eventLog.unshift({ id, ts, icon, level, condKey, msg, detail: detail||'', genId, genName });
   if (eventLog.length > 200) eventLog.pop();
   // New event for same condition re-enables the banner strip
   if (condKey) bannerDismissed.delete(`${genId}:${condKey}`);
@@ -5045,7 +5046,7 @@ function addEvent(genId, genName, icon, level, condKey, msg, detail) {
   updateBell();
   renderAlertBanner();
   if (document.getElementById('alertLogModal')?.classList.contains('open')) renderAlertLogBody();
-  notifyGroupOfEvent(genId, level, condKey, msg, detail);
+  notifyGroupOfEvent(genId, level, condKey, msg, detail, ts);
 }
 
 /* ── Notificações por e-mail (SMTP) e Telegram, por grupo/local ── */
@@ -5129,13 +5130,37 @@ function dispatchNotify(notify, level, category, msg, text) {
   }
 }
 
+const NOTIFY_LEVEL_META = {
+  crit: { emoji: '🔴', label: 'CRÍTICO' },
+  high: { emoji: '🟠', label: 'ALTO' },
+  ok:   { emoji: '🟢', label: 'RECUPERADO' },
+  info: { emoji: '🔵', label: 'INFORMATIVO' },
+};
+
+// Todo addEvent() monta `msg` como "{quem}: {o que aconteceu}" (rádio/gerador
+// + grupo, dois-pontos, evento) — um padrão real em ~35 chamadas espalhadas
+// pelo app. Separa aqui em campos (sem precisar tocar em cada chamada) pra
+// montar uma notificação estruturada, igual pros dois canais.
+function formatNotifyText(level, msg, detail, ts) {
+  const meta = NOTIFY_LEVEL_META[level] || NOTIFY_LEVEL_META.info;
+  const sep = msg.indexOf(': ');
+  const local = sep >= 0 ? msg.slice(0, sep) : null;
+  const evento = sep >= 0 ? msg.slice(sep + 2) : msg;
+  const lines = [`${meta.emoji} ${meta.label}`, ''];
+  if (local) lines.push(`Local: ${local}`);
+  lines.push(`Evento: ${evento}`);
+  if (detail) lines.push(`Detalhe: ${detail}`);
+  lines.push(`Horário: ${fmtEventTs(ts)}`, '', 'PlayMonitor');
+  return lines.join('\n');
+}
+
 // Todo evento passa pelos DOIS destinos, sem exclusão mútua: o envio geral
 // (cfg.notifyAll, cobre tudo) e a notificação independente do grupo dono do
 // evento (se ele tiver uma configurada) — de propósito, pra alguém poder
 // acompanhar tudo enquanto o responsável local pelo grupo recebe só o dele.
-function notifyGroupOfEvent(genId, level, condKey, msg, detail) {
+function notifyGroupOfEvent(genId, level, condKey, msg, detail, ts) {
   const category = eventCategory(condKey);
-  const text = detail ? `${msg}\n${detail}` : msg;
+  const text = formatNotifyText(level, msg, detail, ts);
   dispatchNotify(ensureGlobalNotify(), level, category, msg, text);
   const gr = getNotifyGroupFor(genId);
   if (gr) dispatchNotify(ensureGroupNotify(gr), level, category, msg, text);
