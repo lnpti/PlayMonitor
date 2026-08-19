@@ -812,6 +812,16 @@ body.dragging-group *{cursor:grabbing!important}
       </div>
 
       <div id="cfgPanel-settings" class="cfg-panel">
+        <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div style="display:flex;align-items:center;gap:9px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
+            <div>
+              <div style="font-weight:600">Streaming</div>
+              <div style="font-size:11px;color:var(--muted)">Desativa os painéis, badges e alertas de streaming em todas as rádios de uma vez — não apaga as URLs configuradas.</div>
+            </div>
+          </div>
+          <button class="tgl" id="streamingToggleBtn" onclick="toggleStreamingGlobally()" title="Desativar streaming em todas as rádios"></button>
+        </div>
         <div class="stn-list" id="stnList"></div>
       </div>
 
@@ -2469,7 +2479,7 @@ function stationStatus(stn) {
   } else if (hasTelemetryUrl(stn)) {
     const st = live[stn.id]; const d = st?.data;
     base = (st?.loading && !d) ? 'loading' : !d ? 'err' : d.faults ? 'err' : 'ok';
-  } else if (stn.streamUrl) {
+  } else if (stnHasActiveStream(stn)) {
     const ss = liveStream[stn.id];
     base = (!ss || (ss.loading && !ss.sources?.length)) ? 'loading' : ss.online ? 'ok' : 'err';
   } else {
@@ -2484,9 +2494,14 @@ function stationStatus(stn) {
   return base;
 }
 
+// Streaming globalmente desativado (Configurações) conta como "não
+// configurado" em todo lugar que decide se mostra o painel/badge/contagem
+// de streaming — sem apagar a URL salva, só ignora enquanto estiver desligado.
+function stnHasActiveStream(stn) { return !!stn.streamUrl && stn.streamUrl.trim() !== '' && !cfg.streamingDisabled; }
+
 const stationHasContent = s => hasTelemetryUrl(s)
   || hasSNMPHost(s)
-  || (s.streamUrl && s.streamUrl.trim() !== '')
+  || stnHasActiveStream(s)
   || (s.generators||[]).some(g => g.url && g.url.trim() !== '');
 
 function groupWorstStatus(gr) {
@@ -2945,13 +2960,13 @@ function renderCardCompact(stn, st) {
     metricHtml = `<span class="row-compact-metric ${cls}">${d?.fwd?.w != null ? (d.fwd.w/1000).toFixed(2) + ' kW' : '—'}</span>`;
     extraBadge = d ? miniPill(d.rf ? 'on' : 'off', 'RF ' + (d.rf ? 'ON' : 'OFF')) : '';
     freqHtml = d?.freq ? `<span class="row-compact-freq">${esc(d.freq)}</span>` : '';
-  } else if (stn.streamUrl) {
+  } else if (stnHasActiveStream(stn)) {
     const ss = liveStream[stn.id];
     const online = ss?.online;
     extraBadge = miniPill(online ? 'on' : (ss && !ss.loading ? 'off' : 'n'), 'Stream');
   }
 
-  const streamBadge = (stn.streamUrl && (hasTelemetryUrl(stn) || stn.txType === 'snmp'))
+  const streamBadge = (stnHasActiveStream(stn) && (hasTelemetryUrl(stn) || stn.txType === 'snmp'))
     ? miniPill(liveStream[stn.id]?.online ? 'on' : 'off', 'Stream')
     : '';
   const genBadge = genStatusBadge(stn.generators || []);
@@ -3046,7 +3061,7 @@ function computeSummary() {
   });
   const allGens = cfg.groups.flatMap(g => (g.generators||[]).concat(g.stations.flatMap(s => s.generators||[])));
   const gensRunning = allGens.filter(g => liveGen[g.id]?.data?.running).length;
-  const streamStns = allStns.filter(s => s.streamUrl);
+  const streamStns = allStns.filter(stnHasActiveStream);
   const streamsOnline = streamStns.filter(s => liveStream[s.id]?.online).length;
   return { total: allStns.length, online, offline, faults,
            gensTotal: allGens.length, gensRunning,
@@ -3089,7 +3104,7 @@ function stationMatchesFilter(stn) {
   if (activeFilter === 'online') return stationStatus(stn) === 'ok';
   if (activeFilter === 'offline') {
     if (stn.txType === 'bt' || stn.txType === 'snmp' || hasTelemetryUrl(stn)) return !live[stn.id]?.data;
-    if (stn.streamUrl) { const ss = liveStream[stn.id]; return !!ss && !ss.loading && !ss.online; }
+    if (stnHasActiveStream(stn)) { const ss = liveStream[stn.id]; return !!ss && !ss.loading && !ss.online; }
     return false;
   }
   if (activeFilter === 'faults') {
@@ -3099,7 +3114,7 @@ function stationMatchesFilter(stn) {
     return (stn.generators||[]).some(gen => { const gd = liveGen[gen.id]?.data; return gd?.fault || gd?.link === false || genModbusFault(gen.id); });
   }
   if (activeFilter === 'gens') return (stn.generators||[]).length > 0;
-  if (activeFilter === 'streams') return !!stn.streamUrl;
+  if (activeFilter === 'streams') return stnHasActiveStream(stn);
   return true;
 }
 
@@ -3860,6 +3875,7 @@ function getStationGroupName(stnId) {
 }
 
 function evaluateStreamAlerts(stn) {
+  if (cfg.streamingDisabled) return;
   const st = liveStream[stn.id];
   if (!st || st.loading) return;
   if (!streamAlertSt[stn.id]) streamAlertSt[stn.id] = { prevOnline: null };
@@ -3884,12 +3900,36 @@ function evaluateStreamAlerts(stn) {
   renderAlertBanner();
 }
 
+function stopStreamPoll(id) {
+  if (streamTimers[id]) { clearInterval(streamTimers[id]); delete streamTimers[id]; }
+}
 function startStreamPoll(stn) {
-  if (!stn.enabled || !stn.streamUrl) return;
-  if(streamTimers[stn.id]){ clearInterval(streamTimers[stn.id]); delete streamTimers[stn.id]; }
+  if (!stn.enabled || !stn.streamUrl || cfg.streamingDisabled) return;
+  stopStreamPoll(stn.id);
   if (!liveStream[stn.id]) liveStream[stn.id] = { sources: [], err: null, loading: true, ts: null };
   fetchStream(stn);
   streamTimers[stn.id] = setInterval(() => fetchStream(stn), 30000);
+}
+
+// Liga/desliga streaming em todas as rádios de uma vez (Configurações) — não
+// mexe na URL salva de cada rádio, só para o polling, limpa o painel/badge
+// em todo lugar (via stnHasActiveStream/renderStreamSection) e some com
+// qualquer alerta de streamDown ativo (sem gerar "recuperado" — não foi uma
+// recuperação de verdade, só paramos de olhar).
+function toggleStreamingGlobally() {
+  cfg.streamingDisabled = !cfg.streamingDisabled;
+  cfg.groups.forEach(gr => gr.stations.forEach(s => {
+    if (!s.streamUrl) return;
+    if (cfg.streamingDisabled) {
+      stopStreamPoll(s.id);
+      const gs = genAlertSt[s.id];
+      if (gs?.active?.streamDown) gs.active.streamDown = false;
+    } else if (s.enabled) {
+      startStreamPoll(s);
+    }
+  }));
+  renderStnList();
+  renderAll();
 }
 
 const icoStream = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>`;
@@ -3905,6 +3945,7 @@ const icoSearch = `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" s
 const icoNote = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
 
 function renderStreamSection(stn, ss) {
+  if (cfg.streamingDisabled) return ''; // ponto único: some de todo card (XT/BT/RUS/compacto) de uma vez
   const loading = !ss || (ss.loading && !ss.sources?.length);
   const online  = !loading && !!ss.online;
 
@@ -4802,6 +4843,7 @@ function renderStnList() {
   const el = document.getElementById('stnList');
   if (!el) return;
   document.getElementById('gInterval').value = cfg.interval;
+  document.getElementById('streamingToggleBtn')?.classList.toggle('on', !!cfg.streamingDisabled);
   renderNotifyGlobalFields();
   el.innerHTML = cfg.groups.map(gr => {
     const grpGens = (gr.generators||[]).map(gen => genRowHtml(gen)).join('');
