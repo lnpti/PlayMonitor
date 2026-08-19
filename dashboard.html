@@ -3337,6 +3337,10 @@ function renderGroup(gr) {
   const gens = gr.generators||[];
   const isCollapsed = !!groupCollapsed[gr.id];
   const visibleAll = gr.stations.filter(stationHasContent);
+  // Grupo sem nenhuma rádio com conteúdo (ex.: só tinha streaming, e o
+  // streaming está desativado globalmente) e sem gerador nenhum não tem nada
+  // pra mostrar — nem o cabeçalho vazio compensa manter na tela.
+  if (!visibleAll.length && !gens.length) return '';
   const visible = activeFilter ? visibleAll.filter(stationMatchesFilter) : visibleAll;
   // Gerador compartilhado do grupo com alarme mantém o grupo visível no filtro
   // "Alarmes" mesmo que nenhuma rádio individual esteja com problema — o
