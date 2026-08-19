@@ -3336,7 +3336,10 @@ function renderGroup(gr) {
 
   let cardsHtml;
   if (!stnCount) {
-    cardsHtml = `<div class="group-cards"><div style="padding:20px;color:var(--muted);font-size:12px">Nenhuma rádio configurada neste grupo.</div></div>`;
+    // Sem rádio nenhuma, não reserva espaço de card — o grupo pode existir só
+    // pra segurar um gerador compartilhado (ex.: gerador de site sem rádio
+    // própria), então vai direto do cabeçalho pro que tiver (gerador, se houver).
+    cardsHtml = '';
   } else if (density === 'compact') {
     cardsHtml = `<div class="group-rows">${visible.map(s => renderCardCompact(s, live[s.id]||{data:null,err:null,loading:true,ts:null})).join('')}</div>`;
   } else {
