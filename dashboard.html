@@ -3225,6 +3225,10 @@ function setAllGroupsDensity(mode) {
     groupDensity[gr.id] = mode;
     const allGens = (gr.generators||[]).concat(gr.stations.flatMap(s => s.generators||[]));
     allGens.forEach(gen => { delete genCollapsed[gen.id]; });
+    // "Compactar" recolhe tudo de vez — senão uma linha que já estava
+    // expandida continua expandida, e o modo compacto perde a graça (ainda
+    // ocupa o espaço todo do card detalhado por baixo).
+    if (mode === 'compact') gr.stations.forEach(s => { rowExpanded[s.id] = false; });
   });
   saveGroupDensity();
   renderAll();
