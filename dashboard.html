@@ -3039,7 +3039,7 @@ function computeSummary() {
       if (st?.loading && !d) isLoading = true;
       else if (!d) noData = true;
       else if (d.faults) hasFault = true;
-    } else if (s.streamUrl) {
+    } else if (stnHasActiveStream(s)) {
       const ss = liveStream[s.id];
       if (!ss || (ss.loading && !ss.sources?.length)) isLoading = true;
       else if (!ss.online) noData = true;
@@ -5454,7 +5454,7 @@ function computeListenerRanking() {
   const rows = [];
   cfg.groups.forEach(gr => {
     gr.stations.forEach(stn => {
-      if (!stn.streamUrl) return;
+      if (!stnHasActiveStream(stn)) return;
       const ss = liveStream[stn.id];
       const loading = !ss || (ss.loading && !ss.sources?.length);
       const online = !!ss?.online;
