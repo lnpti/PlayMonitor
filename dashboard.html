@@ -344,6 +344,7 @@ body.dragging-group *{cursor:grabbing!important}
 .row-compact-name{flex:1;min-width:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-compact-meta{display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .row-compact-metric{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--num);white-space:nowrap}
+.row-compact-freq{flex-shrink:0;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .row-compact-metric.ok{color:var(--good)}.row-compact-metric.wn{color:var(--warn)}.row-compact-metric.cr{color:var(--crit)}
 .row-compact-body{background:var(--bg);border-bottom:1px solid var(--bdr)}
 .group-rows > div:last-child .row-compact-body{border-bottom:none}
@@ -2923,7 +2924,7 @@ function renderCardCompact(stn, st) {
   const dotCls = 'dot dot-' + (status === 'ok' ? 'ok' : status === 'loading' ? 'ld' : 'err');
   const miniPill = (cls, txt) => `<span class="pill ${cls}" style="font-size:9px;padding:2px 7px"><span class="pill-d"></span>${txt}</span>`;
 
-  let metricHtml = '', extraBadge = '';
+  let metricHtml = '', extraBadge = '', freqHtml = '';
   if (stn.txType === 'bt') {
     const d = st?.data;
     const cls = !d ? '' : d.hasAlarms ? 'cr'
@@ -2931,16 +2932,19 @@ function renderCardCompact(stn, st) {
       : (d.fwdPct != null && (d.fwdPct < 90 || d.fwdPct > 107)) ? 'wn' : 'ok';
     metricHtml = `<span class="row-compact-metric ${cls}">${d?.fwdKw != null ? d.fwdKw.toFixed(2) + ' kW' : '—'}</span>`;
     extraBadge = !d ? '' : d.on ? miniPill('on', 'NO AR') : `<span class="pill" style="font-size:9px;padding:2px 7px;background:var(--surf2);color:var(--muted)"><span class="pill-d"></span>OFF</span>`;
+    freqHtml = d?.frequency ? `<span class="row-compact-freq">${esc(d.frequency)}</span>` : '';
   } else if (stn.txType === 'snmp') {
     const d = st?.data;
     const cls = !d ? '' : d.failState ? 'cr' : 'ok';
     metricHtml = `<span class="row-compact-metric ${cls}">${d?.fwd != null ? (d.fwd/1000).toFixed(2) + ' kW' : '—'}</span>`;
     extraBadge = d ? miniPill(d.powerState === 'Ligado' ? 'on' : 'off', 'RF ' + (d.powerState === 'Ligado' ? 'ON' : 'OFF')) : '';
+    freqHtml = d?.frequency != null ? `<span class="row-compact-freq">${d.frequency.toFixed(2)} MHz</span>` : '';
   } else if (hasTelemetryUrl(stn)) {
     const d = st?.data;
     const cls = d ? stClass(pwrSt(d)) : '';
     metricHtml = `<span class="row-compact-metric ${cls}">${d?.fwd?.w != null ? (d.fwd.w/1000).toFixed(2) + ' kW' : '—'}</span>`;
     extraBadge = d ? miniPill(d.rf ? 'on' : 'off', 'RF ' + (d.rf ? 'ON' : 'OFF')) : '';
+    freqHtml = d?.freq ? `<span class="row-compact-freq">${esc(d.freq)}</span>` : '';
   } else if (stn.streamUrl) {
     const ss = liveStream[stn.id];
     const online = ss?.online;
@@ -2955,6 +2959,7 @@ function renderCardCompact(stn, st) {
   const row = `<div class="row-compact" data-station="${stn.id}">
     <span class="${dotCls}"></span>
     <span class="row-compact-name">${esc(stn.name)}</span>
+    ${freqHtml}
     <div class="row-compact-meta">
       ${metricHtml}
       ${extraBadge}
