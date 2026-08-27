@@ -3637,26 +3637,31 @@ function evaluateStnRFAlerts(stn) {
 
   function extract() {
     const cur = live[stn.id]?.data;
-    if (!cur) return { fault: null, vswr: null, temp: null, pwrPct: null };
+    if (!cur) return { fault: null, vswr: null, temp: null, pwrPct: null, pwrKw: null };
     const nominalKw = stn.pwrNominalKw > 0 ? stn.pwrNominalKw : null;
     if (stn.txType === 'bt') {
       const pwrPct = nominalKw ? (cur.fwdKw != null ? cur.fwdKw / nominalKw * 100 : null) : (cur.fwdPct ?? null);
       return {
         fault: cur.hasAlarms ? ('Alarme ativo' + (cur.hasMemAlarms ? ' (com alarmes em memória)' : '')) : null,
-        vswr: cur.vswr, temp: cur.temp, pwrPct,
+        vswr: cur.vswr, temp: cur.temp, pwrPct, pwrKw: cur.fwdKw ?? null,
       };
     }
     if (stn.txType === 'snmp') {
-      const pwrPct = (nominalKw && cur.fwd != null) ? (cur.fwd / 1000) / nominalKw * 100 : null;
-      return { fault: cur.failState ? (cur.statusText || 'Falha reportada pelo transmissor') : null, vswr: cur.vswr, temp: cur.temp, pwrPct };
+      const pwrKw = cur.fwd != null ? cur.fwd / 1000 : null;
+      const pwrPct = (nominalKw && pwrKw != null) ? pwrKw / nominalKw * 100 : null;
+      return { fault: cur.failState ? (cur.statusText || 'Falha reportada pelo transmissor') : null, vswr: cur.vswr, temp: cur.temp, pwrPct, pwrKw };
     }
+    const pwrKw = cur.fwd?.w != null ? cur.fwd.w / 1000 : null;
     const tgtKw = nominalKw || (cur.fwd?.tgt != null ? cur.fwd.tgt / 1000 : null);
-    const pwrPct = (cur.fwd?.w != null && tgtKw) ? (cur.fwd.w / 1000) / tgtKw * 100 : null;
+    const pwrPct = (pwrKw != null && tgtKw) ? pwrKw / tgtKw * 100 : null;
     return {
       fault: cur.faults || null,
-      vswr: cur.ref?.vswr ?? null, temp: cur.temp, pwrPct,
+      vswr: cur.ref?.vswr ?? null, temp: cur.temp, pwrPct, pwrKw,
     };
   }
+  // "55% (2.75 kW)" quando dá pra saber a potência absoluta; só "55%" quando não
+  // (ex.: BT sem fwdKw reportado pelo próprio equipamento).
+  const fmtPwr = (pct, kw) => kw != null ? `${pct.toFixed(0)}% (${kw.toFixed(2)} kW)` : `${pct.toFixed(0)}%`;
 
   const now0 = extract();
 
@@ -3717,7 +3722,7 @@ function evaluateStnRFAlerts(stn) {
         const cur = extract();
         if (cur.pwrPct != null && cur.pwrPct > 115) {
           genAlertSt[stn.id].active.pwrHigh = true;
-          addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrHigh', `${stnLabel}: POTÊNCIA ACIMA DO ALVO — ${cur.pwrPct.toFixed(0)}%`,
+          addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrHigh', `${stnLabel}: POTÊNCIA ACIMA DO ALVO — ${fmtPwr(cur.pwrPct, cur.pwrKw)}`,
             'Verifique calibração ou o alvo de potência configurado.');
         }
       });
@@ -3725,7 +3730,7 @@ function evaluateStnRFAlerts(stn) {
     clearPendingAlert(stn.id, 'pwrHigh');
     if (gs.active.pwrHigh) {
       gs.active.pwrHigh = false;
-      addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrHigh', `${stnLabel}: Potência normalizada`);
+      addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrHigh', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${fmtPwr(now0.pwrPct, now0.pwrKw)}`:''));
     }
   }
 
@@ -3746,7 +3751,7 @@ function evaluateStnRFAlerts(stn) {
             genAlertSt[stn.id].active.pwrLow = true;
             const isNight = isInNightPowerWindow(stn);
             addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrLow',
-              `${stnLabel}: POTÊNCIA ABAIXO DO ESPERADO${isNight ? ' (noturno)' : ''} — ${cur.pwrPct.toFixed(0)}% (limite: ${thr}%)`,
+              `${stnLabel}: POTÊNCIA ABAIXO DO ESPERADO${isNight ? ' (noturno)' : ''} — ${fmtPwr(cur.pwrPct, cur.pwrKw)} (limite: ${thr}%)`,
               'Se for uma queda real, verifique o transmissor. Se for intencional, ajuste os limiares em Configurações.');
           }
         });
@@ -3754,7 +3759,7 @@ function evaluateStnRFAlerts(stn) {
       clearPendingAlert(stn.id, 'pwrLow');
       if (gs.active.pwrLow) {
         gs.active.pwrLow = false;
-        addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrLow', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${now0.pwrPct.toFixed(0)}%`:''));
+        addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrLow', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${fmtPwr(now0.pwrPct, now0.pwrKw)}`:''));
       }
     }
   }
