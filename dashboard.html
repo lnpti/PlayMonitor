@@ -935,6 +935,24 @@ body.dragging-group *{cursor:grabbing!important}
 </div>
 
 <script>
+// Abrir/fechar qualquer modal passa por aqui — trava o scroll da página de
+// fundo enquanto pelo menos um estiver aberto. Sem isso, rolar o mouse
+// sobre a área escurecida do overlay (fora do conteúdo do modal em si)
+// passava direto pro documento por trás: o overlay só "segura" a rolagem
+// onde ele mesmo tem conteúdo que estoura, então parte da tela sempre
+// deixava vazar. Síncrono de propósito (nada de MutationObserver) — o
+// travamento tem que valer já no mesmo evento de clique que abriu o modal.
+function openModalEl(id) {
+  document.getElementById(id).classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeModalEl(id) {
+  document.getElementById(id).classList.remove('open');
+  // só destrava se não sobrou nenhum outro modal aberto (evita destravar
+  // por engano se algum dia dois ficarem abertos ao mesmo tempo)
+  if (!document.querySelector('.modal-overlay.open')) document.body.style.overflow = '';
+}
+
 const SK = 'snMon_v5';
 
 function defCfg() {
@@ -1788,9 +1806,9 @@ function openListenerReport() {
     if (!dateInp.value) dateInp.value = todayStr;
   }
   renderListenerReportBody();
-  document.getElementById('listenerReportModal').classList.add('open');
+  openModalEl('listenerReportModal');
 }
-function closeListenerReport() { document.getElementById('listenerReportModal').classList.remove('open'); }
+function closeListenerReport() { closeModalEl('listenerReportModal'); }
 function selectListenerHourDay(dayKey) {
   const inp = document.getElementById('lrHourDate');
   if (inp) inp.value = dayKey;
@@ -1916,9 +1934,9 @@ function openTxReport() {
     if (!dateInp.value) dateInp.value = todayStr;
   }
   renderTxReportBody();
-  document.getElementById('txReportModal').classList.add('open');
+  openModalEl('txReportModal');
 }
-function closeTxReport() { document.getElementById('txReportModal').classList.remove('open'); }
+function closeTxReport() { closeModalEl('txReportModal'); }
 function selectTxHourDay(dayKey) {
   const inp = document.getElementById('txHourDate');
   if (inp) inp.value = dayKey;
@@ -2041,9 +2059,9 @@ function openGenMetricReport() {
     if (!dateInp.value) dateInp.value = todayStr;
   }
   renderGenMetricReportBody();
-  document.getElementById('genMetricReportModal').classList.add('open');
+  openModalEl('genMetricReportModal');
 }
-function closeGenMetricReport() { document.getElementById('genMetricReportModal').classList.remove('open'); }
+function closeGenMetricReport() { closeModalEl('genMetricReportModal'); }
 function selectGenMetricHourDay(dayKey) {
   const inp = document.getElementById('gmHourDate');
   if (inp) inp.value = dayKey;
@@ -2149,9 +2167,9 @@ function openUptimeReport() {
     || '<option value="">Nenhum transmissor configurado</option>';
   if (stations.some(s => s.id === prevVal)) sel.value = prevVal;
   renderUptimeReportBody();
-  document.getElementById('uptimeReportModal').classList.add('open');
+  openModalEl('uptimeReportModal');
 }
-function closeUptimeReport() { document.getElementById('uptimeReportModal').classList.remove('open'); }
+function closeUptimeReport() { closeModalEl('uptimeReportModal'); }
 let uptimeLiveRefreshTimer = null;
 function refreshUptimeReportIfShowing(stnId) {
   const modal = document.getElementById('uptimeReportModal');
@@ -5388,10 +5406,10 @@ function openCfg() {
   if (cfgSelectedGroup) cfgGrpCollapsed[cfgSelectedGroup] = false;
   renderStnList();
   updateLastBackupInfo();
-  document.getElementById('cfgModal').classList.add('open');
+  openModalEl('cfgModal');
 }
 function closeCfg() {
-  document.getElementById('cfgModal').classList.remove('open');
+  closeModalEl('cfgModal');
 }
 function toggleCfg() {
   const open = document.getElementById('cfgModal').classList.contains('open');
@@ -5630,8 +5648,8 @@ function renderAlertLogBody() {
   </div>`).join('');
 }
 
-function openAlertLog()  { renderAlertLogBody(); document.getElementById('alertLogModal').classList.add('open'); }
-function closeAlertLog() { document.getElementById('alertLogModal').classList.remove('open'); }
+function openAlertLog()  { renderAlertLogBody(); openModalEl('alertLogModal'); }
+function closeAlertLog() { closeModalEl('alertLogModal'); }
 function toggleAlertLog() {
   document.getElementById('alertLogModal').classList.contains('open') ? closeAlertLog() : openAlertLog();
 }
@@ -5673,9 +5691,9 @@ function renderGenReportBody() {
 }
 function openGenReport() {
   renderGenReportBody();
-  document.getElementById('genReportModal').classList.add('open');
+  openModalEl('genReportModal');
 }
-function closeGenReport() { document.getElementById('genReportModal').classList.remove('open'); }
+function closeGenReport() { closeModalEl('genReportModal'); }
 function clearGenReport() {
   genRunHistory = [];
   saveGenRunHistory();
@@ -5738,9 +5756,9 @@ function renderRankingBody() {
 
 function openRanking() {
   renderRankingBody();
-  document.getElementById('rankingModal').classList.add('open');
+  openModalEl('rankingModal');
 }
-function closeRanking() { document.getElementById('rankingModal').classList.remove('open'); }
+function closeRanking() { closeModalEl('rankingModal'); }
 
 function renderRankingPanel() {
   const el = document.getElementById('rankingPanel');
