@@ -4873,6 +4873,12 @@ function setCfgTab(tab) {
     if (panel) panel.style.display = t === tab ? '' : 'none';
     if (btn) btn.classList.toggle('active', t === tab);
   });
+  // As 3 abas compartilham o mesmo container com scroll (.modal-body) -- sem
+  // isso, trocar de aba já rolado mantinha a posição antiga, então a aba
+  // nova abria com o topo do conteúdo já "passado", como se tivesse ficado
+  // embaixo da barra de abas fixa.
+  const modalBody = document.querySelector('#cfgModal .modal-body');
+  if (modalBody) modalBody.scrollTop = 0;
 }
 
 function updSmtp(k, v) { if (!cfg.smtp) cfg.smtp = {}; cfg.smtp[k] = v; }
