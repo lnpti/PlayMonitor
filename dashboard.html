@@ -327,7 +327,7 @@ body.dragging-group *{cursor:grabbing!important}
 .sb-name{flex:1;min-width:0;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-count{font-size:10px;color:var(--muted);background:var(--bg);border:1px solid var(--bdr);border-radius:8px;padding:1px 6px;flex-shrink:0;font-variant-numeric:tabular-nums}
 @keyframes grpFlash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 rgba(0,188,255,0)}}
-.group.flash,.grp-cfg.flash{animation:grpFlash 1s ease}
+.group.flash,.grp-cfg.flash,.flash-anchor.flash{animation:grpFlash 1s ease}
 .cfg-side-nav{flex:0 0 160px;position:sticky;top:0;align-self:flex-start;max-height:calc(100vh - 220px);overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
 @media(max-width:700px){.cfg-side-nav{flex-direction:row;position:static;max-height:none;overflow-x:auto;overflow-y:hidden;flex:0 0 auto}.cfg-side-nav .sb-item{flex-shrink:0;min-width:100px;margin-bottom:0}}
 
@@ -841,46 +841,57 @@ body.dragging-group *{cursor:grabbing!important}
       </div>
 
       <div id="cfgPanel-notify" class="cfg-panel" style="display:none">
-        <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
-          <div style="display:flex;align-items:center;gap:9px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-            <div>
-              <div style="font-weight:600">Alerta de silêncio</div>
-              <div style="font-size:11px;color:var(--muted)">Geral — vale pra toda rádio com "Monitorar silêncio" ligado (isso aí é configurado individualmente, dentro de cada rádio).</div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <nav class="cfg-side-nav" id="notifySideNav"></nav>
+          <div style="flex:1;min-width:0">
+          <div class="grp-cfg" id="notifySection-silence" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+            <div style="display:flex;align-items:center;gap:9px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+              <div>
+                <div style="font-weight:600">Alerta de silêncio</div>
+                <div style="font-size:11px;color:var(--muted)">Geral — vale pra toda rádio com "Monitorar silêncio" ligado (isso aí é configurado individualmente, dentro de cada rádio).</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span style="font-size:11px;color:var(--muted)">Nível abaixo de</span>
+              <input type="number" class="inp" id="audioSilenceThresholdInp" style="width:60px" min="1" max="100" onchange="updGlobalNum('audioSilenceThresholdPct',this.value,5)">
+              <span style="font-size:11px;color:var(--muted)">% por</span>
+              <input type="number" class="inp" id="audioSilenceDelayInp" style="width:60px" min="5" max="600" onchange="updGlobalNum('audioSilenceDelaySec',this.value,90)">
+              <span style="font-size:11px;color:var(--muted)">segundos seguidos = alerta</span>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span style="font-size:11px;color:var(--muted)">Nível abaixo de</span>
-            <input type="number" class="inp" id="audioSilenceThresholdInp" style="width:60px" min="1" max="100" onchange="updGlobalNum('audioSilenceThresholdPct',this.value,5)">
-            <span style="font-size:11px;color:var(--muted)">% por</span>
-            <input type="number" class="inp" id="audioSilenceDelayInp" style="width:60px" min="5" max="600" onchange="updGlobalNum('audioSilenceDelaySec',this.value,90)">
-            <span style="font-size:11px;color:var(--muted)">segundos seguidos = alerta</span>
+          <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+          <div id="notifySection-creds" class="flash-anchor">
+            <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
+            <div style="font-size:10px;color:var(--muted);margin-bottom:8px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
+              <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
+              <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap">
+                <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
+              <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
+              <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
+            </div>
+            <input type="text" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
+          </div>
+          <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+          <div id="notifySection-all" class="flash-anchor">
+            <div class="lbl" style="margin-bottom:2px">2. Envio geral (todos os grupos)</div>
+            <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos, de uma vez só. Ligue/desligue por canal abaixo.</div>
+            <div id="notifyAllBody"></div>
+          </div>
+          <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+          <div id="notifySection-groups">
+            <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
+            <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do envio geral acima, cada grupo pode ter seus próprios destinos — os dois funcionam ao mesmo tempo, sem conflito.</div>
+            <div id="notifyGroupsList"></div>
+          </div>
           </div>
         </div>
-        <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
-        <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
-        <div style="font-size:10px;color:var(--muted);margin-bottom:8px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
-          <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
-          <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap">
-            <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
-          </label>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
-          <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
-          <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
-        </div>
-        <input type="text" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
-        <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
-        <div class="lbl" style="margin-bottom:2px">2. Envio geral (todos os grupos)</div>
-        <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos, de uma vez só. Ligue/desligue por canal abaixo.</div>
-        <div id="notifyAllBody"></div>
-        <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
-        <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
-        <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do envio geral acima, cada grupo pode ter seus próprios destinos — os dois funcionam ao mesmo tempo, sem conflito.</div>
-        <div id="notifyGroupsList"></div>
       </div>
 
       <div id="cfgPanel-updates" class="cfg-panel" style="display:none">
@@ -4989,7 +5000,7 @@ function groupNotifyHtml(gr) {
   const n = ensureGroupNotify(gr);
   const open = !!notifyGrpOpen[gr.id];
   const stnCount = gr.stations.length;
-  return `<div class="grp-cfg" style="margin-top:8px;background:var(--surf2)">
+  return `<div class="grp-cfg" id="notifygrp-${gr.id}" style="margin-top:8px;background:var(--surf2)">
     <div class="grp-cfg-hd" onclick="toggleNotifyGrp('${gr.id}')" style="cursor:pointer;user-select:none;padding:8px 10px">
       <div style="display:flex;align-items:center;gap:8px;flex:1">
         <span style="flex:1;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px">${icoBell} ${esc(gr.name)} <span style="font-weight:400;color:var(--muted);font-size:11px">(${stnCount} rádio${stnCount!==1?'s':''})</span></span>
@@ -5053,12 +5064,51 @@ function renderNotifyGlobalFields() {
   const body = document.getElementById('notifyAllBody');
   if (body) body.innerHTML = `<div class="notify-ch-grid">${notifyChannelBlockHtml('all', n, 'email')}${notifyChannelBlockHtml('all', n, 'telegram')}</div>`;
   renderNotifyGroupsList();
+  renderNotifySideNav();
 }
 
 function renderNotifyGroupsList() {
   const el = document.getElementById('notifyGroupsList');
   if (!el) return;
   el.innerHTML = cfg.groups.map(gr => groupNotifyHtml(gr)).join('') || '<div style="font-size:11px;color:var(--muted)">Nenhum grupo cadastrado ainda.</div>';
+}
+
+// Menu lateral da aba Central de Notificações — aqui é só "ir até" (rola +
+// pisca), sem esconder o resto, porque o conteúdo dessa aba é lido de cima
+// a baixo (seções fixas + lista de grupos), diferente do menu de
+// Configurações que filtra pra mostrar um grupo por vez.
+function renderNotifySideNav() {
+  const el = document.getElementById('notifySideNav');
+  if (!el) return;
+  const staticItems = [
+    { id: 'notifySection-silence', label: 'Alerta de silêncio' },
+    { id: 'notifySection-creds', label: 'Credenciais' },
+    { id: 'notifySection-all', label: 'Envio geral' },
+  ];
+  const staticHtml = staticItems.map(it => `<div class="sb-item" onclick="scrollToNotifySection('${it.id}')" tabindex="0"><span class="sb-name">${it.label}</span></div>`).join('');
+  const groups = cfg.groups.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+  const groupsHtml = groups.map(gr => `<div class="sb-item" onclick="scrollToNotifyGroup('${gr.id}')" tabindex="0"><span class="sb-name">${esc(gr.name)}</span></div>`).join('')
+    || '<div class="sb-empty" style="font-size:11px">Nenhum grupo.</div>';
+  el.innerHTML = staticHtml
+    + '<div style="height:1px;background:var(--bdr);margin:6px 2px"></div>'
+    + '<div class="lbl" style="margin:2px 8px 4px;font-size:9px">Por grupo</div>'
+    + groupsHtml;
+}
+
+function scrollToNotifySection(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1100);
+}
+
+function scrollToNotifyGroup(gId) {
+  notifyGrpOpen[gId] = true;
+  renderNotifyGroupsList();
+  scrollToNotifySection('notifygrp-' + gId);
 }
 
 function renderStnList() {
