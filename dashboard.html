@@ -3915,20 +3915,23 @@ function detectStreamType(url) {
 // sempre o primeiro mount da lista, que não é necessariamente o que importa.
 // Com `streamMount` configurado, casa pelo caminho da URL; sem ele, mantém o
 // comportamento de sempre (primeiro mount reportado).
-function normalizeMount(m) {
-  if (!m) return '';
-  m = m.trim();
-  if (!m.startsWith('/')) m = '/' + m;
-  return m.replace(/\/+$/, '');
+// Compara só o ÚLTIMO segmento do caminho (o nome do mount em si), não a
+// listenurl inteira — painéis tipo AzuraCast reescrevem a listenurl pública
+// do mount ativo pra algo como ".../listen/<estação>/<mount>", bem diferente
+// do "http://host:porta/<mount>" cru que outro mount (ex.: um nunca usado)
+// ainda mostra. Mesma extração de nome já usada pra rotular cada mount na
+// tela detalhada (renderStreamSection) — consistente com o que a pessoa vê.
+function normalizeMount(m) { return (m || '').trim().replace(/^\/+/, '').replace(/\/+$/, ''); }
+function mountNameFromUrl(listenurl) {
+  try { return new URL(listenurl).pathname.split('/').filter(Boolean).pop() || ''; }
+  catch(e) { return (listenurl || '').split('/').filter(Boolean).pop() || ''; }
 }
 function pickStreamSource(stn, sources) {
   if (!sources || !sources.length) return null;
   const wanted = normalizeMount(stn.streamMount);
   if (!wanted) return sources[0];
   for (const src of sources) {
-    try {
-      if (new URL(src.listenurl).pathname.replace(/\/+$/, '') === wanted) return src;
-    } catch(e) {}
+    if (mountNameFromUrl(src.listenurl) === wanted) return src;
   }
   return null; // mount configurado não está entre os reportados agora — trata como offline, não cai pra outro mount
 }
