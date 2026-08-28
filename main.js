@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
@@ -414,20 +414,12 @@ autoUpdater.on('update-available', (info) => sendUpdateStatus('available', { ver
 autoUpdater.on('update-not-available', () => sendUpdateStatus('not-available'));
 autoUpdater.on('download-progress', (p) => sendUpdateStatus('downloading', { percent: Math.round(p.percent) }));
 
+// O aviso agora é só na própria tela de Atualizações (cartão + botão
+// "Reiniciar e instalar", mais o pontinho no sino do cabeçalho) -- o
+// diálogo nativo que aparecia por cima de tudo era redundante com isso e
+// interrompia o uso à toa.
 autoUpdater.on('update-downloaded', (info) => {
   sendUpdateStatus('downloaded', { version: info.version });
-  if (!mainWindow) return;
-  dialog.showMessageBox(mainWindow, {
-    type: 'info',
-    title: 'Atualização disponível',
-    message: `PlayMonitor ${info.version} foi baixado e está pronto pra instalar.`,
-    detail: 'Reiniciar agora para aplicar, ou continuar usando — a atualização é aplicada sozinha na próxima vez que o app fechar.',
-    buttons: ['Reiniciar agora', 'Depois'],
-    defaultId: 0,
-    cancelId: 1,
-  }).then(({ response }) => {
-    if (response === 0) autoUpdater.quitAndInstall();
-  });
 });
 
 autoUpdater.on('error', (err) => {
