@@ -4610,6 +4610,16 @@ function genRowHtml(gen) {
         <input type="number" class="inp" placeholder="502" title="Porta Modbus TCP (padrão 502)" value="${gen.modbusPort||''}" onchange="updGenerator('${gen.id}','modbusPort',this.value?+this.value:null)" style="flex:0 0 72px;min-width:72px">
       </div>
       <div style="font-size:10px;color:var(--muted);margin-top:4px">${gen.url ? 'Modbus complementa os alertas' : (gen.modbusHost ? 'Modo Modbus puro (sem URL JSON)' : 'Preencha a URL ou o host Modbus acima')}</div>
+      <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--bdr)">
+        <div style="font-size:10px;color:var(--muted);margin-bottom:4px">Alerta de combustível — ajuste se o tanque for grande e operar numa faixa mais baixa normalmente (padrão: aviso 50%, crítico 30%)</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="font-size:11px;color:var(--muted)">Aviso abaixo de</span>
+          <input type="number" class="inp" style="width:60px" min="1" max="100" value="${gen.fuelWarnPct ?? 50}" onchange="updGenerator('${gen.id}','fuelWarnPct',+this.value)">
+          <span style="font-size:11px;color:var(--muted)">% · Crítico abaixo de</span>
+          <input type="number" class="inp" style="width:60px" min="1" max="100" value="${gen.fuelCritPct ?? 30}" onchange="updGenerator('${gen.id}','fuelCritPct',+this.value)">
+          <span style="font-size:11px;color:var(--muted)">%</span>
+        </div>
+      </div>
     </div>
   </div>`;
 }
@@ -6027,34 +6037,39 @@ function evaluateGenAlerts(gen, gs) {
     }
   }
 
-  // ── COMBUSTÍVEL (< 50% aviso, < 30% crítico) ──
-  // Crítico tem prioridade sobre aviso — indo de >=50% direto pra <30% não
-  // faz sentido acender os dois. Abaixo de 15% o alerta crítico se repete a
-  // cada 15min (FUEL_CRIT_REPEAT_MS) enquanto continuar assim: é o único
-  // alerta do app que se repete de propósito, porque tanque baixo é uma
-  // situação que só piora sozinha com o tempo e o operador pode não ver a
-  // primeira notificação a tempo de agir.
+  // ── COMBUSTÍVEL (< 50% aviso, < 30% crítico — padrões; configurável por
+  // gerador em Configurações, pra tanques grandes que operam normalmente
+  // numa faixa mais baixa sem que isso signifique problema). Crítico tem
+  // prioridade sobre aviso — indo de >=aviso direto pra <crítico não faz
+  // sentido acender os dois. Abaixo de metade do limiar crítico, o alerta
+  // se repete a cada 15min (FUEL_CRIT_REPEAT_MS) enquanto continuar assim:
+  // é o único alerta do app que se repete de propósito, porque tanque baixo
+  // é uma situação que só piora sozinha com o tempo e o operador pode não
+  // ver a primeira notificação a tempo de agir. ──
+  const fuelWarnPct = gen.fuelWarnPct ?? 50;
+  const fuelCritPct = gen.fuelCritPct ?? 30;
+  const fuelCritRepeatPct = fuelCritPct / 2;
   if (d.fuel != null) {
-    if (d.fuel < 30) {
+    if (d.fuel < fuelCritPct) {
       clearPendingAlert(gId, 'fuelWarn');
       if (st.active.fuelWarn) st.active.fuelWarn = false;
 
       if (!st.pending.fuelCrit && !st.active.fuelCrit) {
         setPendingAlert(gId, 'fuelCrit', ALERT_DELAYS.fuelCrit, () => {
           const curr = liveGen[gId]?.data;
-          if (curr && curr.fuel != null && curr.fuel < 30) {
+          if (curr && curr.fuel != null && curr.fuel < fuelCritPct) {
             genAlertSt[gId].active.fuelCrit = true;
             genAlertSt[gId].lastFuelCritNotify = Date.now();
             addEvent(gId, gName, '🚨', 'crit', 'fuelCrit', `${genLabel}: COMBUSTÍVEL CRÍTICO — ${curr.fuel}%`,
-              'Nível abaixo de 30%.');
+              `Nível abaixo de ${fuelCritPct}%.`);
           }
         });
-      } else if (st.active.fuelCrit && d.fuel < 15) {
+      } else if (st.active.fuelCrit && d.fuel < fuelCritRepeatPct) {
         const now = Date.now();
         if (now - (st.lastFuelCritNotify||0) >= FUEL_CRIT_REPEAT_MS) {
           st.lastFuelCritNotify = now;
           addEvent(gId, gName, '🚨', 'crit', 'fuelCrit', `${genLabel}: COMBUSTÍVEL CRÍTICO — ${d.fuel}%`,
-            'Nível abaixo de 15% — alerta repetido a cada 15 minutos até normalizar.');
+            `Nível abaixo de ${fuelCritRepeatPct}% — alerta repetido a cada 15 minutos até normalizar.`);
         }
       }
     } else {
@@ -6064,14 +6079,14 @@ function evaluateGenAlerts(gen, gs) {
         addEvent(gId, gName, '🟢', 'ok', 'fuelCrit', `${genLabel}: Combustível saiu do nível crítico — ${d.fuel}%`);
       }
 
-      if (d.fuel < 50) {
+      if (d.fuel < fuelWarnPct) {
         if (!st.pending.fuelWarn && !st.active.fuelWarn)
           setPendingAlert(gId, 'fuelWarn', ALERT_DELAYS.fuelWarn, () => {
             const curr = liveGen[gId]?.data;
-            if (curr && curr.fuel != null && curr.fuel < 50) {
+            if (curr && curr.fuel != null && curr.fuel < fuelWarnPct) {
               genAlertSt[gId].active.fuelWarn = true;
               addEvent(gId, gName, '⚠️', 'high', 'fuelWarn', `${genLabel}: Combustível baixo — ${curr.fuel}%`,
-                'Nível abaixo de 50%.');
+                `Nível abaixo de ${fuelWarnPct}%.`);
             }
           });
       } else {
