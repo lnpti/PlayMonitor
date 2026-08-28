@@ -4594,17 +4594,6 @@ function toggleCfgGen(genId) {
   if (chev) chev.classList.toggle('open', open);
 }
 
-// Selo pequeno pra diferenciar rapidamente o que cada bloco da config da
-// rádio afeta — mesma linguagem de cor já usada nas seções do card ao vivo
-// (streaming=accent, gerador=warn); transmissor fica neutro (--muted) por
-// ser o caso mais comum/implícito, não precisa de destaque de cor.
-function sectionTag(text, color, bg) {
-  return `<span style="display:inline-block;background:${bg};color:${color};padding:1px 6px;border-radius:3px;font-size:9px;font-weight:700;letter-spacing:.03em;margin-bottom:4px">${text}</span>`;
-}
-const TAG_TX = sectionTag('TRANSMISSOR', 'var(--muted)', 'var(--surf2)');
-const TAG_STREAM = sectionTag('STREAMING', 'var(--accent)', 'var(--accent-dim)');
-const TAG_GEN = sectionTag('GERADOR', 'var(--warn)', 'var(--warn-bg)');
-
 function genRowHtml(gen) {
   const collapsed = cfgGenCollapsed[gen.id] !== false;
   const summary = gen.url && gen.modbusHost ? 'JSON + Modbus' : gen.url ? 'JSON' : gen.modbusHost ? 'Modbus' : 'não configurado';
@@ -4695,7 +4684,7 @@ function stnRowHtml(s, gId) {
       </div>
       ` : ''}
       <div class="stn-row-stream" style="align-items:start">
-        <div class="lbl">${TAG_TX}<br>Alerta de potência (vale pra qualquer tipo de transmissor)</div>
+        <div class="lbl">Alerta de potência (vale pra qualquer tipo de transmissor)</div>
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
             <span style="font-size:11px;color:var(--muted)">Potência nominal</span>
@@ -4710,9 +4699,7 @@ function stnRowHtml(s, gId) {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <button class="tgl ${s.nightPowerReduction?'on':''}" onclick="toggleNightPowerReduction('${s.id}')"></button>
             <span style="font-size:11px;color:var(--muted)">Reduz potência à noite</span>
-          </div>
-          ${s.nightPowerReduction ? `
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+            ${s.nightPowerReduction ? `
             <span style="font-size:11px;color:var(--muted)">das</span>
             <input type="time" class="inp" style="width:90px" value="${minToHHMM(nightPowerStartMin(s))}" onchange="updStnTime('${s.id}','nightPowerStartMin',this.value)">
             <span style="font-size:11px;color:var(--muted)">às</span>
@@ -4720,12 +4707,12 @@ function stnRowHtml(s, gId) {
             <span style="font-size:11px;color:var(--muted)">, alertar abaixo de</span>
             <input type="number" class="inp" style="width:60px" min="1" max="100" value="${s.pwrNightLowPct ?? 50}" onchange="updStn('${s.id}','pwrNightLowPct',+this.value)">
             <span style="font-size:11px;color:var(--muted)">%</span>
+            ` : ''}
           </div>
-          ` : ''}
         </div>
       </div>
       <div class="stn-row-stream" style="align-items:start">
-        <div class="lbl">${TAG_TX}<br>Alerta de silêncio / sem áudio (vale pra qualquer tipo de transmissor)</div>
+        <div class="lbl">Alerta de silêncio / sem áudio (vale pra qualquer tipo de transmissor)</div>
         <div>
           <div style="font-size:11px;color:var(--muted);margin-bottom:8px">RF pode estar normal com o programa mudo — isso não é pego pelos outros alertas. Escolha por onde o áudio chega nessa rádio; sem escolher, não monitora (o app não sabe qual medidor olhar).</div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -4742,22 +4729,22 @@ function stnRowHtml(s, gId) {
           </div>
         </div>
       </div>
-      <div class="stn-row-stream" style="align-items:start">
-        <div class="lbl">${TAG_TX}<br>Login do transmissor (opcional — só se ele pedir usuário/senha)</div>
+      <div class="stn-row-stream">
+        <div class="lbl">Login do transmissor (opcional — só se ele pedir usuário/senha)</div>
         <div style="display:flex;gap:8px">
           <input type="text" class="inp" placeholder="Usuário" autocomplete="off" value="${esc(s.authUser||'')}" onchange="updStn('${s.id}','authUser',this.value)" style="flex:1">
           <input type="password" class="inp" placeholder="Senha" autocomplete="off" value="${esc(s.authPass||'')}" onchange="updStn('${s.id}','authPass',this.value)" style="flex:1">
         </div>
       </div>
       <div class="stn-row-stream" style="align-items:start">
-        <div class="lbl">${TAG_STREAM}<br>URL Streaming (opcional)</div>
+        <div class="lbl">URL Streaming (opcional)</div>
         <div style="display:flex;flex-direction:column;gap:6px">
           <input type="url" class="inp" placeholder="https://painel.sintonizar.tv.br:10106" value="${esc(s.streamUrl||'')}" onchange="updStn('${s.id}','streamUrl',this.value)">
           <input type="text" class="inp" placeholder="Ponto de montagem (opcional — só se o servidor Icecast tiver mais de um, ex: /stream)" value="${esc(s.streamMount||'')}" onchange="updStn('${s.id}','streamMount',this.value)">
         </div>
       </div>
       <div class="stn-row-gens">
-        <div class="lbl" style="margin-bottom:6px">${TAG_GEN}<br>Geradores exclusivos desta rádio</div>
+        <div class="lbl" style="margin-bottom:6px">Geradores exclusivos desta rádio</div>
         ${stnGens || '<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Nenhum gerador exclusivo.</div>'}
         <button class="btn" style="margin-top:4px;font-size:11px" onclick="addStnGen('${s.id}')">+ Gerador</button>
       </div>
