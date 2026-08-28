@@ -328,6 +328,7 @@ body.dragging-group *{cursor:grabbing!important}
 .sb-count{font-size:10px;color:var(--muted);background:var(--bg);border:1px solid var(--bdr);border-radius:8px;padding:1px 6px;flex-shrink:0;font-variant-numeric:tabular-nums}
 @keyframes grpFlash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 rgba(0,188,255,0)}}
 .group.flash,.grp-cfg.flash,.flash-anchor.flash{animation:grpFlash 1s ease}
+#cfgModal .grp-cfg,#cfgModal .flash-anchor{scroll-margin-top:61px}
 .cfg-side-nav{flex:0 0 160px;position:sticky;top:53px;align-self:flex-start;max-height:calc(100vh - 273px);overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
 @media(max-width:700px){.cfg-side-nav{flex-direction:row;position:static;max-height:none;overflow-x:auto;overflow-y:hidden;flex:0 0 auto}.cfg-side-nav .sb-item{flex-shrink:0;min-width:100px;margin-bottom:0}}
 
