@@ -3628,6 +3628,32 @@ function inPowerTransitionMargin(stn) {
   };
   return nearBoundary(start) || nearBoundary(end);
 }
+
+// Silêncio (sem áudio) — nenhum dos 3 tipos de transmissor informa sozinho
+// se o áudio chega por MPX (multiplex/composto) ou por L/R (estéreo
+// separado): algumas rádios usam um, outras o outro, e o valor do lado não
+// usado normalmente fica zerado/lixo. Por isso é configuração manual por
+// rádio (`stn.audioInputMode`, 'mpx'|'lr'|undefined) — sem escolher, não
+// monitora (não dá pra saber qual medidor olhar). BT não relata L/R
+// separado (só MPX), então 'lr' nunca encontra dado nele — retorna null,
+// tratado como "sem leitura" igual a qualquer outro campo ausente.
+function extractAudioLevel(stn, cur) {
+  const mode = stn.audioInputMode;
+  if (!mode || !cur) return null;
+  if (stn.txType === 'bt') {
+    return mode === 'mpx' ? (cur.mpx ?? null) : null;
+  }
+  if (stn.txType === 'snmp') {
+    if (mode === 'mpx') return cur.audioMpx ?? null;
+    if (cur.audioLeft == null && cur.audioRight == null) return null;
+    return Math.max(cur.audioLeft ?? 0, cur.audioRight ?? 0);
+  }
+  // XT (standard)
+  if (mode === 'mpx') return cur.mpx2 ?? null;
+  if (cur.left == null && cur.right == null) return null;
+  return Math.max(cur.left ?? 0, cur.right ?? 0);
+}
+
 function evaluateStnRFAlerts(stn) {
   if (!live[stn.id]?.data) return; // sem dado novo (ex.: offline) — não mexe no estado dos alertas de RF
   if (!genAlertSt[stn.id]) genAlertSt[stn.id] = { pending:{}, active:{}, fetchFailCount:0, prevData:null };
@@ -3637,26 +3663,27 @@ function evaluateStnRFAlerts(stn) {
 
   function extract() {
     const cur = live[stn.id]?.data;
-    if (!cur) return { fault: null, vswr: null, temp: null, pwrPct: null, pwrKw: null };
+    if (!cur) return { fault: null, vswr: null, temp: null, pwrPct: null, pwrKw: null, audioLevel: null };
     const nominalKw = stn.pwrNominalKw > 0 ? stn.pwrNominalKw : null;
+    const audioLevel = extractAudioLevel(stn, cur);
     if (stn.txType === 'bt') {
       const pwrPct = nominalKw ? (cur.fwdKw != null ? cur.fwdKw / nominalKw * 100 : null) : (cur.fwdPct ?? null);
       return {
         fault: cur.hasAlarms ? ('Alarme ativo' + (cur.hasMemAlarms ? ' (com alarmes em memória)' : '')) : null,
-        vswr: cur.vswr, temp: cur.temp, pwrPct, pwrKw: cur.fwdKw ?? null,
+        vswr: cur.vswr, temp: cur.temp, pwrPct, pwrKw: cur.fwdKw ?? null, audioLevel,
       };
     }
     if (stn.txType === 'snmp') {
       const pwrKw = cur.fwd != null ? cur.fwd / 1000 : null;
       const pwrPct = (nominalKw && pwrKw != null) ? pwrKw / nominalKw * 100 : null;
-      return { fault: cur.failState ? (cur.statusText || 'Falha reportada pelo transmissor') : null, vswr: cur.vswr, temp: cur.temp, pwrPct, pwrKw };
+      return { fault: cur.failState ? (cur.statusText || 'Falha reportada pelo transmissor') : null, vswr: cur.vswr, temp: cur.temp, pwrPct, pwrKw, audioLevel };
     }
     const pwrKw = cur.fwd?.w != null ? cur.fwd.w / 1000 : null;
     const tgtKw = nominalKw || (cur.fwd?.tgt != null ? cur.fwd.tgt / 1000 : null);
     const pwrPct = (pwrKw != null && tgtKw) ? pwrKw / tgtKw * 100 : null;
     return {
       fault: cur.faults || null,
-      vswr: cur.ref?.vswr ?? null, temp: cur.temp, pwrPct, pwrKw,
+      vswr: cur.ref?.vswr ?? null, temp: cur.temp, pwrPct, pwrKw, audioLevel,
     };
   }
   // "55% (2.75 kW)" quando dá pra saber a potência absoluta; só "55%" quando não
@@ -3712,6 +3739,31 @@ function evaluateStnRFAlerts(stn) {
     if (gs.active.tempHigh) {
       gs.active.tempHigh = false;
       addEvent(stn.id, stn.name, '🟢', 'ok', 'tempHigh', `${stnLabel}: Temperatura normalizada` + (now0.temp!=null?` — ${now0.temp.toFixed(1)}°C`:''));
+    }
+  }
+
+  // ── Silêncio / sem áudio (nível abaixo de 5%, sustentado — pausa entre
+  // músicas/locução é normal, então o debounce aqui é bem mais longo que os
+  // outros alertas de RF, senão vira alarme falso toda hora). Só avalia se a
+  // rádio tiver "Monitorar silêncio" ligado em Configurações — sem isso,
+  // extractAudioLevel() já retorna null e nada acontece aqui. ──
+  const AUDIO_SILENCE_THRESHOLD = 5;
+  if (now0.audioLevel != null && now0.audioLevel < AUDIO_SILENCE_THRESHOLD) {
+    if (!gs.pending.audioSilence && !gs.active.audioSilence)
+      setPendingAlert(stn.id, 'audioSilence', ALERT_DELAYS.audioSilence, () => {
+        const cur = extract();
+        if (cur.audioLevel != null && cur.audioLevel < AUDIO_SILENCE_THRESHOLD) {
+          genAlertSt[stn.id].active.audioSilence = true;
+          addEvent(stn.id, stn.name, '🔇', 'crit', 'audioSilence',
+            `${stnLabel}: SEM ÁUDIO (SILÊNCIO) — nível ${cur.audioLevel.toFixed(0)}%`,
+            'Verifique o estúdio/link de áudio até o transmissor — o RF pode estar normal mesmo assim.');
+        }
+      });
+  } else {
+    clearPendingAlert(stn.id, 'audioSilence');
+    if (gs.active.audioSilence) {
+      gs.active.audioSilence = false;
+      addEvent(stn.id, stn.name, '🟢', 'ok', 'audioSilence', `${stnLabel}: Áudio normalizado` + (now0.audioLevel!=null?` — nível ${now0.audioLevel.toFixed(0)}%`:''));
     }
   }
 
@@ -4609,6 +4661,22 @@ function stnRowHtml(s, gId) {
         </div>
       </div>
       <div class="stn-row-stream">
+        <div class="lbl">Alerta de silêncio / sem áudio (vale pra qualquer tipo de transmissor)</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px">RF pode estar normal com o programa mudo — isso não é pego pelos outros alertas. Escolha por onde o áudio chega nessa rádio; sem escolher, não monitora (o app não sabe qual medidor olhar).</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button class="tgl ${s.audioInputMode?'on':''}" onclick="toggleAudioSilenceMonitor('${s.id}')"></button>
+          <span style="font-size:11px;color:var(--muted)">Monitorar silêncio</span>
+          ${s.audioInputMode ? `
+          <span style="font-size:11px;color:var(--muted)">entrada:</span>
+          <div class="density-toggle">
+            <button type="button" class="density-btn${s.audioInputMode==='mpx'?' active':''}" onclick="setAudioInputMode('${s.id}','mpx')">MPX</button>
+            <button type="button" class="density-btn${s.audioInputMode==='lr'?' active':''}" onclick="setAudioInputMode('${s.id}','lr')">L / R</button>
+          </div>
+          ${s.txType==='bt' && s.audioInputMode==='lr' ? `<span style="font-size:10px;color:var(--warn)">BT não relata L/R separado — nesse modo, nada será monitorado aqui.</span>` : ''}
+          ` : ''}
+        </div>
+      </div>
+      <div class="stn-row-stream">
         <div class="lbl">URL Streaming (opcional)</div>
         <input type="url" class="inp" placeholder="https://painel.sintonizar.tv.br:10106" value="${esc(s.streamUrl||'')}" onchange="updStn('${s.id}','streamUrl',this.value)">
         <input type="text" class="inp" style="margin-top:6px" placeholder="Ponto de montagem (opcional — só se o servidor Icecast tiver mais de um, ex: /stream)" value="${esc(s.streamMount||'')}" onchange="updStn('${s.id}','streamMount',this.value)">
@@ -5010,6 +5078,19 @@ function toggleNightPowerReduction(id) {
   renderStnList();
 }
 
+// Liga com MPX como padrão; desligar limpa o campo (extractAudioLevel trata
+// undefined como "não monitora", não como "modo MPX implícito").
+function toggleAudioSilenceMonitor(id) {
+  let s; for (const gr of cfg.groups) { s=gr.stations.find(s=>s.id===id); if(s) break; }
+  if(!s) return;
+  s.audioInputMode = s.audioInputMode ? null : 'mpx';
+  renderStnList();
+}
+function setAudioInputMode(id, mode) {
+  updStn(id, 'audioInputMode', mode);
+  renderStnList();
+}
+
 function testStn(id) {
   let s; for (const gr of cfg.groups) { s=gr.stations.find(s=>s.id===id); if(s) break; }
   if(!s) return;
@@ -5221,6 +5302,7 @@ const ALERT_DELAYS = {
   tempHigh: 15000,
   pwrHigh: 15000,
   pwrLow: 15000,
+  audioSilence: 90000,
 };
 const FUEL_CRIT_REPEAT_MS = 15 * 60 * 1000; // reenvia o alerta crítico de combustível a cada 15min enquanto <15%
 
@@ -5258,7 +5340,7 @@ const NOTIFY_ALL_CATEGORIES = ['transmitter','generator','streaming'];
 // escolhe receber ou não. streamDown/stnOffline são específicos; qualquer
 // outro condKey (inclusive null, usado nos eventos de comando manual e
 // "sistema normal") vem de gerador.
-const TRANSMITTER_COND_KEYS = new Set(['stnOffline', 'rfFault', 'vswrHigh', 'tempHigh', 'pwrHigh', 'pwrLow']);
+const TRANSMITTER_COND_KEYS = new Set(['stnOffline', 'rfFault', 'vswrHigh', 'tempHigh', 'pwrHigh', 'pwrLow', 'audioSilence']);
 function eventCategory(condKey) {
   if (condKey === 'streamDown') return 'streaming';
   if (TRANSMITTER_COND_KEYS.has(condKey)) return 'transmitter';
