@@ -4716,18 +4716,18 @@ function stnRowHtml(s, gId) {
           </div>
         </div>
       </div>
-      <div class="stn-row-stream" style="align-items:start">
-        <div class="lbl">URL Streaming (opcional)</div>
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <input type="url" class="inp" placeholder="https://painel.sintonizar.tv.br:10106" value="${esc(s.streamUrl||'')}" onchange="updStn('${s.id}','streamUrl',this.value)">
-          <input type="text" class="inp" placeholder="Ponto de montagem (opcional — só se o servidor Icecast tiver mais de um, ex: /stream)" value="${esc(s.streamMount||'')}" onchange="updStn('${s.id}','streamMount',this.value)">
-        </div>
-      </div>
       <div class="stn-row-stream">
         <div class="lbl">Login do transmissor (opcional — só se ele pedir usuário/senha)</div>
         <div style="display:flex;gap:8px">
           <input type="text" class="inp" placeholder="Usuário" autocomplete="off" value="${esc(s.authUser||'')}" onchange="updStn('${s.id}','authUser',this.value)" style="flex:1">
           <input type="password" class="inp" placeholder="Senha" autocomplete="off" value="${esc(s.authPass||'')}" onchange="updStn('${s.id}','authPass',this.value)" style="flex:1">
+        </div>
+      </div>
+      <div class="stn-row-stream" style="align-items:start">
+        <div class="lbl">URL Streaming (opcional)</div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <input type="url" class="inp" placeholder="https://painel.sintonizar.tv.br:10106" value="${esc(s.streamUrl||'')}" onchange="updStn('${s.id}','streamUrl',this.value)">
+          <input type="text" class="inp" placeholder="Ponto de montagem (opcional — só se o servidor Icecast tiver mais de um, ex: /stream)" value="${esc(s.streamMount||'')}" onchange="updStn('${s.id}','streamMount',this.value)">
         </div>
       </div>
       <div class="stn-row-gens">
