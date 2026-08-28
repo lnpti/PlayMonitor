@@ -3833,6 +3833,29 @@ function detectStreamType(url) {
   try { return new URL(url).pathname.endsWith('/stats') ? 'shoutcast' : 'icecast'; } catch { return 'icecast'; }
 }
 
+// Servidor Icecast pode ter mais de um mount point (ex.: um "/externa" vazio
+// nunca usado e o "/radio" de verdade) — sem isso, ouvintes/status usavam
+// sempre o primeiro mount da lista, que não é necessariamente o que importa.
+// Com `streamMount` configurado, casa pelo caminho da URL; sem ele, mantém o
+// comportamento de sempre (primeiro mount reportado).
+function normalizeMount(m) {
+  if (!m) return '';
+  m = m.trim();
+  if (!m.startsWith('/')) m = '/' + m;
+  return m.replace(/\/+$/, '');
+}
+function pickStreamSource(stn, sources) {
+  if (!sources || !sources.length) return null;
+  const wanted = normalizeMount(stn.streamMount);
+  if (!wanted) return sources[0];
+  for (const src of sources) {
+    try {
+      if (new URL(src.listenurl).pathname.replace(/\/+$/, '') === wanted) return src;
+    } catch(e) {}
+  }
+  return null; // mount configurado não está entre os reportados agora — trata como offline, não cai pra outro mount
+}
+
 async function fetchStream(stn) {
   const type = detectStreamType(stn.streamUrl);
   try {
@@ -3864,13 +3887,15 @@ async function fetchStream(stn) {
       sources = src ? (Array.isArray(src) ? src : [src]) : [];
       online = sources.length > 0;
     }
-    liveStream[stn.id] = { type, online, sources, err: null, loading: false, ts: Date.now() };
+    const mainSource = pickStreamSource(stn, sources);
+    if (stn.streamMount) online = !!mainSource; // mount específico: só é "online" se ELE estiver na lista
+    liveStream[stn.id] = { type, online, sources, mainSource, err: null, loading: false, ts: Date.now() };
   } catch(e) {
     const prev = liveStream[stn.id];
-    liveStream[stn.id] = { type, online: false, sources: prev?.sources||[], err: e.message||'Falha', loading: false, ts: prev?.ts||null };
+    liveStream[stn.id] = { type, online: false, sources: prev?.sources||[], mainSource: null, err: e.message||'Falha', loading: false, ts: prev?.ts||null };
   }
   if (liveStream[stn.id].online) {
-    recordListenerSample(stn.id, stn.name, liveStream[stn.id].sources?.[0]?.listeners ?? 0);
+    recordListenerSample(stn.id, stn.name, liveStream[stn.id].mainSource?.listeners ?? 0);
   }
   evaluateStreamAlerts(stn);
   renderAll();
@@ -3900,7 +3925,7 @@ function evaluateStreamAlerts(stn) {
     addEvent(stn.id, stn.name, '🔴', 'high', 'streamDown', `${stnLabel}: STREAMING OFFLINE`, detail);
   } else if (prev === false && curr === true) {
     genAlertSt[stn.id].active.streamDown = false;
-    const src = st.sources?.[0];
+    const src = st.mainSource;
     const detail = src ? `${src.listeners ?? 0} ouvintes · ${src.bitrate ?? '?'} kbps` : '';
     addEvent(stn.id, stn.name, '🟢', 'ok', 'streamDown', `${stnLabel}: Streaming restaurado`, detail);
   }
@@ -3985,10 +4010,12 @@ function renderStreamSection(stn, ss) {
     const listenurl  = src.listenurl || stn.streamUrl;
     const mountName  = listenurl.split('/').pop() || 'stream';
     const song       = src._song || '';
+    const tracked    = stn.streamMount && src === ss.mainSource;
     return `
       <div>
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
           <span class="str-mount">${esc(mountName)}</span>
+          ${tracked ? `<span class="pill on" style="font-size:9px;padding:1px 6px" title="Mount configurado em Configurações — é este que conta pros alertas/ranking/histórico">Acompanhado</span>` : ''}
           <span class="str-label">${esc(fmt)}${channels ? ` · ${channels}ch · ${samplerate}Hz` : samplerate ? ` · ${samplerate}Hz` : ''}</span>
         </div>
         ${song ? `<div style="font-size:11px;color:var(--txt);opacity:.75;margin-bottom:6px;display:flex;align-items:center;gap:5px">${icoNote} ${esc(song)}</div>` : ''}
@@ -4584,6 +4611,7 @@ function stnRowHtml(s, gId) {
       <div class="stn-row-stream">
         <div class="lbl">URL Streaming (opcional)</div>
         <input type="url" class="inp" placeholder="https://painel.sintonizar.tv.br:10106" value="${esc(s.streamUrl||'')}" onchange="updStn('${s.id}','streamUrl',this.value)">
+        <input type="text" class="inp" style="margin-top:6px" placeholder="Ponto de montagem (opcional — só se o servidor Icecast tiver mais de um, ex: /stream)" value="${esc(s.streamMount||'')}" onchange="updStn('${s.id}','streamMount',this.value)">
       </div>
       <div class="stn-row-stream">
         <div class="lbl">Login do transmissor (opcional — só se ele pedir usuário/senha)</div>
@@ -5467,7 +5495,7 @@ function computeListenerRanking() {
       const ss = liveStream[stn.id];
       const loading = !ss || (ss.loading && !ss.sources?.length);
       const online = !!ss?.online;
-      const src = ss?.sources?.[0];
+      const src = ss?.mainSource;
       rows.push({
         name: stn.name, groupName: gr.name, loading, online,
         listeners: online ? (src?.listeners ?? 0) : 0,
