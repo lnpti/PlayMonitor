@@ -822,6 +822,22 @@ body.dragging-group *{cursor:grabbing!important}
           </div>
           <button class="tgl" id="streamingToggleBtn" onclick="toggleStreamingGlobally()" title="Desativar streaming em todas as rádios"></button>
         </div>
+        <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div style="display:flex;align-items:center;gap:9px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            <div>
+              <div style="font-weight:600">Alerta de silêncio</div>
+              <div style="font-size:11px;color:var(--muted)">Geral — vale pra toda rádio com "Monitorar silêncio" ligado (isso aí é configurado individualmente, dentro de cada rádio).</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:11px;color:var(--muted)">Nível abaixo de</span>
+            <input type="number" class="inp" id="audioSilenceThresholdInp" style="width:60px" min="1" max="100" onchange="updGlobalNum('audioSilenceThresholdPct',this.value,5)">
+            <span style="font-size:11px;color:var(--muted)">% por</span>
+            <input type="number" class="inp" id="audioSilenceDelayInp" style="width:60px" min="5" max="600" onchange="updGlobalNum('audioSilenceDelaySec',this.value,90)">
+            <span style="font-size:11px;color:var(--muted)">segundos seguidos = alerta</span>
+          </div>
+        </div>
         <div class="stn-list" id="stnList"></div>
       </div>
 
@@ -3637,6 +3653,11 @@ function inPowerTransitionMargin(stn) {
 // monitora (não dá pra saber qual medidor olhar). BT não relata L/R
 // separado (só MPX), então 'lr' nunca encontra dado nele — retorna null,
 // tratado como "sem leitura" igual a qualquer outro campo ausente.
+// Geral (não por rádio) — aplica a mesma régua pra todo mundo que tiver o
+// monitoramento ligado, ajustável em Configurações → topo.
+function audioSilenceThresholdPct() { return cfg.audioSilenceThresholdPct ?? 5; }
+function audioSilenceDelayMs() { return (cfg.audioSilenceDelaySec ?? 90) * 1000; }
+
 function extractAudioLevel(stn, cur) {
   const mode = stn.audioInputMode;
   if (!mode || !cur) return null;
@@ -3742,20 +3763,24 @@ function evaluateStnRFAlerts(stn) {
     }
   }
 
-  // ── Silêncio / sem áudio (nível abaixo de 5%, sustentado — pausa entre
-  // músicas/locução é normal, então o debounce aqui é bem mais longo que os
-  // outros alertas de RF, senão vira alarme falso toda hora). Só avalia se a
-  // rádio tiver "Monitorar silêncio" ligado em Configurações — sem isso,
-  // extractAudioLevel() já retorna null e nada acontece aqui. ──
-  const AUDIO_SILENCE_THRESHOLD = 5;
-  if (now0.audioLevel != null && now0.audioLevel < AUDIO_SILENCE_THRESHOLD) {
+  // ── Silêncio / sem áudio (nível abaixo do limiar, sustentado por um tempo
+  // — pausa entre músicas/locução é normal, então o debounce aqui é bem mais
+  // longo que os outros alertas de RF, senão vira alarme falso toda hora).
+  // Limiar e duração são gerais (Configurações → topo), valem pra qualquer
+  // rádio — só o "ligar monitoramento + MPX/L-R" é por rádio, já que isso
+  // depende de como o áudio chega em cada uma. Só avalia se a rádio tiver
+  // "Monitorar silêncio" ligado — sem isso, extractAudioLevel() já retorna
+  // null e nada acontece aqui. ──
+  const audioThr = audioSilenceThresholdPct();
+  if (now0.audioLevel != null && now0.audioLevel < audioThr) {
     if (!gs.pending.audioSilence && !gs.active.audioSilence)
-      setPendingAlert(stn.id, 'audioSilence', ALERT_DELAYS.audioSilence, () => {
+      setPendingAlert(stn.id, 'audioSilence', audioSilenceDelayMs(), () => {
         const cur = extract();
-        if (cur.audioLevel != null && cur.audioLevel < AUDIO_SILENCE_THRESHOLD) {
+        const thr = audioSilenceThresholdPct();
+        if (cur.audioLevel != null && cur.audioLevel < thr) {
           genAlertSt[stn.id].active.audioSilence = true;
           addEvent(stn.id, stn.name, '🔇', 'crit', 'audioSilence',
-            `${stnLabel}: SEM ÁUDIO (SILÊNCIO) — nível ${cur.audioLevel.toFixed(0)}%`,
+            `${stnLabel}: SEM ÁUDIO (SILÊNCIO) — nível ${cur.audioLevel.toFixed(0)}% (limite: ${thr}%)`,
             'Verifique o estúdio/link de áudio até o transmissor — o RF pode estar normal mesmo assim.');
         }
       });
@@ -4016,6 +4041,14 @@ function toggleStreamingGlobally() {
   }));
   renderStnList();
   renderAll();
+}
+
+// Setter genérico pra configs numéricas globais (fora do objeto `cfg` que já
+// tem campo próprio) — campo vazio ou não-numérico volta pro padrão em vez
+// de gravar NaN/lixo.
+function updGlobalNum(field, value, fallback) {
+  const n = +value;
+  cfg[field] = (value !== '' && !isNaN(n)) ? n : fallback;
 }
 
 const icoStream = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>`;
@@ -4949,6 +4982,10 @@ function renderStnList() {
   if (!el) return;
   document.getElementById('gInterval').value = cfg.interval;
   document.getElementById('streamingToggleBtn')?.classList.toggle('on', !!cfg.streamingDisabled);
+  const audioThrInp = document.getElementById('audioSilenceThresholdInp');
+  if (audioThrInp) audioThrInp.value = audioSilenceThresholdPct();
+  const audioDelayInp = document.getElementById('audioSilenceDelayInp');
+  if (audioDelayInp) audioDelayInp.value = cfg.audioSilenceDelaySec ?? 90;
   renderNotifyGlobalFields();
   el.innerHTML = cfg.groups.map(gr => {
     const grpGens = (gr.generators||[]).map(gen => genRowHtml(gen)).join('');
@@ -5302,7 +5339,6 @@ const ALERT_DELAYS = {
   tempHigh: 15000,
   pwrHigh: 15000,
   pwrLow: 15000,
-  audioSilence: 90000,
 };
 const FUEL_CRIT_REPEAT_MS = 15 * 60 * 1000; // reenvia o alerta crítico de combustível a cada 15min enquanto <15%
 
