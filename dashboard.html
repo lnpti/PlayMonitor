@@ -318,7 +318,9 @@ body.dragging-group *{cursor:grabbing!important}
 .sb-name{flex:1;min-width:0;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-count{font-size:10px;color:var(--muted);background:var(--bg);border:1px solid var(--bdr);border-radius:8px;padding:1px 6px;flex-shrink:0;font-variant-numeric:tabular-nums}
 @keyframes grpFlash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 rgba(0,188,255,0)}}
-.group.flash{animation:grpFlash 1s ease}
+.group.flash,.grp-cfg.flash{animation:grpFlash 1s ease}
+.cfg-side-nav{flex:0 0 160px;position:sticky;top:0;align-self:flex-start;max-height:calc(100vh - 220px);overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
+@media(max-width:700px){.cfg-side-nav{flex-direction:row;position:static;max-height:none;overflow-x:auto;overflow-y:hidden;flex:0 0 auto}.cfg-side-nav .sb-item{flex-shrink:0;min-width:100px;margin-bottom:0}}
 
 /* ─── SUMMARY BAR ─── */
 .summary-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
@@ -838,7 +840,10 @@ body.dragging-group *{cursor:grabbing!important}
             <span style="font-size:11px;color:var(--muted)">segundos seguidos = alerta</span>
           </div>
         </div>
-        <div class="stn-list" id="stnList"></div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <nav class="cfg-side-nav" id="cfgSideNav"></nav>
+          <div class="stn-list" id="stnList" style="flex:1;min-width:0"></div>
+        </div>
       </div>
 
       <div id="cfgPanel-notify" class="cfg-panel" style="display:none">
@@ -4779,6 +4784,34 @@ function collapseAllCfgCards() {
   renderStnList();
 }
 
+// Menu lateral da aba Configurações — só navegação (nome + nº de rádios),
+// sem status ao vivo (isso é assunto do dashboard, não da tela de config).
+// Reaproveita .sb-item/.sb-name/.sb-count (mesma aparência do menu lateral
+// do dashboard) e a mesma animação .flash usada em scrollToGroup().
+function renderCfgSideNav() {
+  const el = document.getElementById('cfgSideNav');
+  if (!el) return;
+  if (!cfg.groups.length) { el.innerHTML = ''; return; }
+  el.innerHTML = cfg.groups.map(gr => {
+    const stnCount = gr.stations.length;
+    return `<div class="sb-item" onclick="scrollToCfgGroup('${gr.id}')" tabindex="0">
+      <span class="sb-name">${esc(gr.name)}</span>
+      <span class="sb-count">${stnCount}</span>
+    </div>`;
+  }).join('');
+}
+function scrollToCfgGroup(gId) {
+  cfgGrpCollapsed[gId] = false; // já abre a config desse grupo, não só rola até ele
+  renderStnList();
+  const el = document.getElementById('grpcfg-' + gId);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1100);
+}
+
 // As 3 abas de Configurações são só show/hide de painéis já presentes no
 // DOM (nada é recriado ao trocar de aba) — os dados de cada painel são
 // mantidos em sincronia por renderStnList()/renderNotifyGlobalFields(), que
@@ -5009,6 +5042,7 @@ function renderStnList() {
   const audioDelayInp = document.getElementById('audioSilenceDelayInp');
   if (audioDelayInp) audioDelayInp.value = cfg.audioSilenceDelaySec ?? 90;
   renderNotifyGlobalFields();
+  renderCfgSideNav();
   el.innerHTML = cfg.groups.map(gr => {
     const grpGens = (gr.generators||[]).map(gen => genRowHtml(gen)).join('');
     const collapsed = !!cfgGrpCollapsed[gr.id];
