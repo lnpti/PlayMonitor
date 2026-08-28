@@ -3185,9 +3185,10 @@ function renderSidebar() {
   if (!cfg.groups.length) { setHtmlIfChanged(listEl, 'sidebarList', '<div class="sb-empty">Nenhum local configurado.</div>'); return; }
   const dotCls = { ok:'ok', warn:'wn', err:'cr', loading:'n' };
   const q = sidebarSearchQuery.trim().toLowerCase();
-  const groups = q
+  const groups = (q
     ? cfg.groups.filter(gr => gr.name.toLowerCase().includes(q) || (gr.stations||[]).some(s => (s.name||'').toLowerCase().includes(q)))
-    : cfg.groups;
+    : cfg.groups
+  ).slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
   if (!groups.length) { setHtmlIfChanged(listEl, 'sidebarList', `<div class="sb-empty">Nenhum resultado para "${esc(sidebarSearchQuery.trim())}".</div>`); return; }
   const items = groups.map(gr => {
     const { worst, count } = groupWorstStatus(gr);
@@ -4824,7 +4825,8 @@ function renderCfgSideNav() {
   const el = document.getElementById('cfgSideNav');
   if (!el) return;
   if (!cfg.groups.length) { el.innerHTML = ''; return; }
-  el.innerHTML = cfg.groups.map(gr => {
+  const groups = cfg.groups.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+  el.innerHTML = groups.map(gr => {
     const stnCount = gr.stations.length;
     return `<div class="sb-item${cfgSelectedGroup===gr.id?' active':''}" onclick="selectCfgGroup('${gr.id}')" tabindex="0">
       <span class="sb-name">${esc(gr.name)}</span>
