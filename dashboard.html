@@ -5382,6 +5382,10 @@ function renderUpdateStatus(data) {
 
 function openCfg() {
   cfg.groups.forEach(gr => { if (cfgGrpCollapsed[gr.id] === undefined) cfgGrpCollapsed[gr.id] = true; });
+  // Abre sempre só com o primeiro grupo em foco — lista cheia de grupos vira
+  // bagunça visual logo de cara; o menu lateral já deixa fácil trocar.
+  cfgSelectedGroup = cfg.groups.length ? cfg.groups[0].id : null;
+  if (cfgSelectedGroup) cfgGrpCollapsed[cfgSelectedGroup] = false;
   renderStnList();
   updateLastBackupInfo();
   document.getElementById('cfgModal').classList.add('open');
