@@ -4085,7 +4085,12 @@ function renderStreamSection(stn, ss) {
     return `${bar}<div class="sec-body"><div class="str-offline">${msg}</div></div>`;
   }
 
-  const mounts = (ss.sources||[]).map(src => {
+  // Com "Ponto de montagem" configurado, mostra só aquele mount (é o único
+  // que já conta pra online/offline, ouvintes, alertas, ranking e
+  // histórico) — os outros mounts do servidor ficam fora do card também,
+  // não só fora das contagens.
+  const sourcesToShow = stn.streamMount ? (ss.mainSource ? [ss.mainSource] : []) : (ss.sources || []);
+  const mounts = sourcesToShow.map(src => {
     const listeners  = src.listeners ?? src.Listeners ?? 0;
     const peak       = src.listener_peak ?? src.ListenerPeak ?? 0;
     const bitrate    = src.bitrate ?? src.Bitrate ?? 0;
@@ -4098,12 +4103,10 @@ function renderStreamSection(stn, ss) {
     const listenurl  = src.listenurl || stn.streamUrl;
     const mountName  = listenurl.split('/').pop() || 'stream';
     const song       = src._song || '';
-    const tracked    = stn.streamMount && src === ss.mainSource;
     return `
       <div>
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
           <span class="str-mount">${esc(mountName)}</span>
-          ${tracked ? `<span class="pill on" style="font-size:9px;padding:1px 6px" title="Mount configurado em Configurações — é este que conta pros alertas/ranking/histórico">Acompanhado</span>` : ''}
           <span class="str-label">${esc(fmt)}${channels ? ` · ${channels}ch · ${samplerate}Hz` : samplerate ? ` · ${samplerate}Hz` : ''}</span>
         </div>
         ${song ? `<div style="font-size:11px;color:var(--txt);opacity:.75;margin-bottom:6px;display:flex;align-items:center;gap:5px">${icoNote} ${esc(song)}</div>` : ''}
