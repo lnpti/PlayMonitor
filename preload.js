@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('snmpAPI', {
 contextBridge.exposeInMainWorld('updateAPI', {
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  restartAndInstall: () => ipcRenderer.invoke('restart-and-install'),
   onStatus: (callback) => ipcRenderer.on('update-status', (event, data) => callback(data)),
 });
 

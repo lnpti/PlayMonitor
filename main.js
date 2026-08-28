@@ -446,6 +446,8 @@ ipcMain.handle('check-for-updates', async () => {
 
 ipcMain.handle('get-app-version', () => app.getVersion());
 
+ipcMain.handle('restart-and-install', () => autoUpdater.quitAndInstall());
+
 app.whenReady().then(() => {
   createWindow();
 

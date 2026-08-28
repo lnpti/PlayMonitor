@@ -343,6 +343,22 @@ body.dragging-group *{cursor:grabbing!important}
 .cfg-side-nav{flex:0 0 160px;overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
 @media(max-width:700px){.cfg-side-nav{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:0 0 auto}.cfg-side-nav .sb-item{flex-shrink:0;min-width:100px;margin-bottom:0}}
 
+.update-status-card{align-items:center;gap:10px;padding:12px 14px;border-radius:var(--rs);border:1px solid var(--bdr);background:var(--surf2)}
+.update-status-card.accent{border-color:var(--accent);background:var(--accent-dim)}
+.update-status-card.accent .usc-icon{color:var(--accent)}
+.update-status-card.good{border-color:var(--good);background:var(--good-bg)}
+.update-status-card.good .usc-icon{color:var(--good)}
+.update-status-card.crit{border-color:var(--crit);background:var(--crit-bg)}
+.update-status-card.crit .usc-icon{color:var(--crit)}
+.update-status-card .usc-icon{flex-shrink:0;display:flex}
+.update-status-card .usc-text{flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--txt)}
+.update-status-card .usc-sub{font-size:10px;color:var(--muted);font-weight:400;margin-top:4px}
+.progress-track{height:5px;border-radius:3px;background:var(--bdr);overflow:hidden;margin-top:6px}
+.progress-fill{height:100%;background:var(--accent);border-radius:3px;transition:width .3s ease}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 1.1s linear infinite;transform-origin:center}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+
 /* ─── SUMMARY BAR ─── */
 .summary-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .sum-chip{display:flex;align-items:center;gap:9px;padding:8px 16px;min-height:44px;background:var(--surf);border:1px solid var(--bdr);border-radius:var(--r);box-shadow:var(--shadow);cursor:pointer;transition:border-color .15s,background .15s,transform .1s;user-select:none}
@@ -914,21 +930,22 @@ body.dragging-group *{cursor:grabbing!important}
       </div>
 
       <div id="cfgPanel-updates" class="cfg-panel" style="display:none">
-        <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-          <div style="display:flex;align-items:center;gap:9px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            <div>
-              <div style="font-weight:600">Atualizações</div>
-              <div style="font-size:11px;color:var(--muted)" id="cfgAppVersion">PlayMonitor</div>
+        <div class="grp-cfg" style="padding:16px;display:flex;flex-direction:column;gap:14px;max-width:560px">
+          <div style="display:flex;align-items:center;gap:12px">
+            <div style="width:38px;height:38px;border-radius:10px;background:var(--accent-dim);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px">
-            <span id="updateStatus" style="font-size:11px;color:var(--muted)"></span>
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:700;font-size:14px">PlayMonitor</div>
+              <div style="font-size:11px;color:var(--muted)" id="cfgAppVersion">Carregando versão...</div>
+            </div>
             <button class="btn" id="updateBtn" onclick="checkForUpdates()" title="Verificar atualizações">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-              Verificar atualizações
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Verificar
             </button>
           </div>
+          <div id="updateStatusCard" class="update-status-card" style="display:none"></div>
+          <div style="font-size:10px;color:var(--muted)" id="lastUpdateCheck"></div>
         </div>
       </div>
       </div>
@@ -5469,29 +5486,60 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHdMenus
 
 /* ── Atualizações (GitHub Releases via electron-updater) ── */
 async function checkForUpdates() {
-  const el = document.getElementById('updateStatus');
   const btn = document.getElementById('updateBtn');
-  if (!window.updateAPI) { if (el) el.textContent = 'Atualização indisponível'; return; }
-  btn.disabled = true;
-  if (el) el.textContent = 'Verificando...';
+  if (!window.updateAPI) { renderUpdateStatus({ status: 'error', message: 'Atualização automática indisponível nesta instalação.' }); return; }
+  if (btn) btn.disabled = true;
   const res = await window.updateAPI.checkForUpdates();
-  btn.disabled = false;
-  if (!res.success && el) el.textContent = 'Falha ao verificar: ' + res.error;
+  if (btn) btn.disabled = false;
+  if (!res.success) renderUpdateStatus({ status: 'error', message: res.error });
 }
+
+function restartAndInstall() {
+  window.updateAPI?.restartAndInstall();
+}
+
+const UPDATE_ICONS = {
+  checking: '<svg class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  available: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  downloading: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  downloaded: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  'not-available': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  error: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+};
+const UPDATE_CLASS = { checking:'accent', available:'accent', downloading:'accent', downloaded:'good', 'not-available':'good', error:'crit' };
 
 function renderUpdateStatus(data) {
   const dot = document.getElementById('cfgUpdateDot');
   if (dot) dot.style.display = ['available','downloading','downloaded'].includes(data.status) ? '' : 'none';
-  const el = document.getElementById('updateStatus');
-  if (!el) return;
+  const card = document.getElementById('updateStatusCard');
+  if (!card) return;
+
+  let title = '', sub = '', action = '';
   switch (data.status) {
-    case 'checking': el.textContent = 'Verificando...'; break;
-    case 'available': el.textContent = `Baixando v${data.version}...`; break;
-    case 'not-available': el.textContent = 'Você já está na versão mais recente'; setTimeout(() => { if (el.textContent.includes('mais recente')) el.textContent = ''; }, 5000); break;
-    case 'downloading': el.textContent = `Baixando... ${data.percent}%`; break;
-    case 'downloaded': el.textContent = `v${data.version} pronta — reinicie para aplicar`; break;
-    case 'error': el.textContent = 'Erro ao verificar atualização'; break;
+    case 'checking': title = 'Verificando atualizações...'; break;
+    case 'available': title = `Nova versão v${esc(data.version||'')} encontrada — baixando...`; break;
+    case 'downloading':
+      title = `Baixando v${esc(data.version||'')}... ${data.percent||0}%`;
+      sub = `<div class="progress-track"><div class="progress-fill" style="width:${data.percent||0}%"></div></div>`;
+      break;
+    case 'downloaded':
+      title = `v${esc(data.version||'')} pronta pra instalar`;
+      sub = 'Reinicie agora para aplicar, ou continue usando — instala sozinha quando o app fechar.';
+      action = `<button class="btn btn-p" onclick="restartAndInstall()">Reiniciar e instalar</button>`;
+      break;
+    case 'not-available': title = 'Você já está na versão mais recente'; break;
+    case 'error': title = 'Erro ao verificar atualização'; sub = data.message ? esc(data.message) : ''; break;
+    default: card.style.display = 'none'; return;
   }
+
+  card.style.display = 'flex';
+  card.className = 'update-status-card ' + (UPDATE_CLASS[data.status] || 'accent');
+  card.innerHTML = `<span class="usc-icon">${UPDATE_ICONS[data.status] || ''}</span>
+    <span class="usc-text">${title}${sub ? `<div class="usc-sub">${sub}</div>` : ''}</span>
+    ${action}`;
+
+  const lastEl = document.getElementById('lastUpdateCheck');
+  if (lastEl) lastEl.textContent = 'Última verificação: ' + new Date().toLocaleString('pt-BR');
 }
 
 function openCfg() {
