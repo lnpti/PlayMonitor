@@ -92,14 +92,13 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .modal-body{padding:14px;overflow-y:auto;flex:1}
 .modal-ft{display:flex;gap:8px;align-items:center;padding:11px 18px;border-top:1px solid var(--bdr);background:var(--surf2);border-radius:0 0 var(--r) var(--r);flex-shrink:0;flex-wrap:wrap}
 .modal-ft-right{margin-left:auto;display:flex;align-items:center;gap:8px}
-/* #cfgModal não usa o padding padrão do .modal-body (ver regra logo abaixo)
-   — o padding mora no .cfg-body-inner por baixo, então a barra de abas não
-   tem NENHUM padding de ancestral pra "vazar" por trás dela enquanto fica
-   fixa (position:sticky não cobre a folga de padding de quem a contém; foi
-   o que causava conteúdo aparecendo por cima da barra ao rolar). */
-.cfg-tabs{display:flex;gap:4px;background:var(--surf2);border-bottom:1px solid var(--bdr);padding:14px 14px 8px;position:sticky;top:0;z-index:5}
-#cfgModal .modal-body{padding:0}
-.cfg-body-inner{padding:14px}
+/* A barra de abas fica FORA do .modal-body (que é o único que rola) --
+   assim ela nunca disputa espaço com o que rola dentro, nem com o menu
+   lateral: tentativas anteriores com a barra sticky *dentro* da área de
+   rolagem sempre acabavam com algo (conteúdo, menu lateral) contando ou
+   disputando a altura dela. Sem sticky aqui, é só um item de flex normal,
+   fixo por estar fora da área que rola. */
+.cfg-tabs{display:flex;gap:4px;background:var(--surf2);border-bottom:1px solid var(--bdr);padding:14px 14px 8px;flex-shrink:0}
 .cfg-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border:none;background:transparent;color:var(--muted);font-size:12px;font-weight:600;border-radius:calc(var(--rs) - 2px);cursor:pointer;transition:background .15s,color .15s}
 .cfg-tab:hover{color:var(--txt)}
 .cfg-tab.active{background:var(--accent);color:#04121c}
@@ -328,8 +327,13 @@ body.dragging-group *{cursor:grabbing!important}
 .sb-count{font-size:10px;color:var(--muted);background:var(--bg);border:1px solid var(--bdr);border-radius:8px;padding:1px 6px;flex-shrink:0;font-variant-numeric:tabular-nums}
 @keyframes grpFlash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 rgba(0,188,255,0)}}
 .group.flash,.grp-cfg.flash,.flash-anchor.flash{animation:grpFlash 1s ease}
-#cfgModal .grp-cfg,#cfgModal .flash-anchor{scroll-margin-top:61px}
-.cfg-side-nav{flex:0 0 160px;position:sticky;top:53px;align-self:flex-start;max-height:calc(100vh - 273px);overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
+/* scrollIntoView({block:'start'}) sempre alinha o alvo bem no topo da área
+   de rolagem, escondendo o que vem antes dele ali dentro (ex: o texto "3.
+   Notificações independentes por grupo" some atrás do card do grupo
+   escolhido) -- isso não tem nada a ver com barra fixa nenhuma, é assim que
+   scrollIntoView funciona. scroll-margin-top reserva esse respiro. */
+#cfgModal .grp-cfg,#cfgModal .flash-anchor{scroll-margin-top:14px}
+.cfg-side-nav{flex:0 0 160px;position:sticky;top:0;align-self:flex-start;max-height:calc(100vh - 220px);overflow-y:auto;display:flex;flex-direction:column;padding-right:2px}
 @media(max-width:700px){.cfg-side-nav{flex-direction:row;position:static;max-height:none;overflow-x:auto;overflow-y:hidden;flex:0 0 auto}.cfg-side-nav .sb-item{flex-shrink:0;min-width:100px;margin-bottom:0}}
 
 /* ─── SUMMARY BAR ─── */
@@ -807,22 +811,21 @@ body.dragging-group *{cursor:grabbing!important}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    <div class="cfg-tabs">
+      <button class="cfg-tab active" id="cfgTabBtn-settings" onclick="setCfgTab('settings')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configurações
+      </button>
+      <button class="cfg-tab" id="cfgTabBtn-notify" onclick="setCfgTab('notify')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
+        Central de Notificações
+      </button>
+      <button class="cfg-tab" id="cfgTabBtn-updates" onclick="setCfgTab('updates')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Atualizações
+      </button>
+    </div>
     <div class="modal-body">
-      <div class="cfg-tabs">
-        <button class="cfg-tab active" id="cfgTabBtn-settings" onclick="setCfgTab('settings')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Configurações
-        </button>
-        <button class="cfg-tab" id="cfgTabBtn-notify" onclick="setCfgTab('notify')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
-          Central de Notificações
-        </button>
-        <button class="cfg-tab" id="cfgTabBtn-updates" onclick="setCfgTab('updates')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          Atualizações
-        </button>
-      </div>
-
       <div class="cfg-body-inner">
       <div id="cfgPanel-settings" class="cfg-panel">
         <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
@@ -893,7 +896,7 @@ body.dragging-group *{cursor:grabbing!important}
             <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
           </div>
           <div id="notifyBlock-groups">
-            <div id="notifySection-groups">
+            <div id="notifySection-groups" class="flash-anchor">
               <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
               <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do envio geral acima, cada grupo pode ter seus próprios destinos — os dois funcionam ao mesmo tempo, sem conflito.</div>
               <div id="notifyGroupsList"></div>
@@ -5129,19 +5132,26 @@ function applyNotifyFilter() {
 
 function selectNotifyItem(key) {
   notifySelected = notifySelected === key ? null : key;
-  if (notifySelected && cfg.groups.some(g => g.id === notifySelected)) notifyGrpOpen[notifySelected] = true;
+  const isGroup = notifySelected && cfg.groups.some(g => g.id === notifySelected);
+  if (isGroup) notifyGrpOpen[notifySelected] = true;
   renderNotifyGroupsList();
   renderNotifySideNav();
   applyNotifyFilter();
   if (!notifySelected) return;
-  const targetId = NOTIFY_STATIC_SECTIONS.find(it => it.key === notifySelected)?.id || ('notifygrp-' + notifySelected);
-  const el = document.getElementById(targetId);
-  if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  el.classList.remove('flash');
-  void el.offsetWidth;
-  el.classList.add('flash');
-  setTimeout(() => el.classList.remove('flash'), 1100);
+  // Rola até a SEÇÃO "3. Notificações independentes por grupo" (não até o
+  // card do grupo em si) -- scrollIntoView sempre alinha o alvo no topo da
+  // área de rolagem, escondendo o que vem antes dele ali dentro; rolando
+  // até a seção (que já filtrou pra mostrar só esse grupo), o texto de
+  // introdução some junto, sem sobrar escondido atrás do card.
+  const scrollTargetId = isGroup ? 'notifySection-groups' : NOTIFY_STATIC_SECTIONS.find(it => it.key === notifySelected)?.id;
+  const scrollEl = document.getElementById(scrollTargetId);
+  if (scrollEl) scrollEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const flashEl = document.getElementById(isGroup ? 'notifygrp-' + notifySelected : scrollTargetId);
+  if (!flashEl) return;
+  flashEl.classList.remove('flash');
+  void flashEl.offsetWidth;
+  flashEl.classList.add('flash');
+  setTimeout(() => flashEl.classList.remove('flash'), 1100);
 }
 
 function renderStnList() {
