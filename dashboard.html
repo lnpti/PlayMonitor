@@ -309,6 +309,7 @@ body.dragging-group *{cursor:grabbing!important}
 .sb-empty{padding:10px 9px;color:var(--muted);font-size:11px;line-height:1.5}
 .sb-item{display:flex;align-items:center;gap:9px;padding:9px;min-height:38px;border-radius:var(--rs);cursor:pointer;margin-bottom:3px;border:1px solid transparent;transition:background .15s,border-color .15s}
 .sb-item:hover{background:var(--accent-dim);border-color:var(--accent)}
+.sb-item.active{background:var(--accent-dim);border-color:var(--accent)}
 .sb-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .sb-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .sb-dot.ok{background:var(--good);box-shadow:0 0 6px var(--good)}
@@ -4786,22 +4787,25 @@ function collapseAllCfgCards() {
 
 // Menu lateral da aba Configurações — só navegação (nome + nº de rádios),
 // sem status ao vivo (isso é assunto do dashboard, não da tela de config).
-// Reaproveita .sb-item/.sb-name/.sb-count (mesma aparência do menu lateral
-// do dashboard) e a mesma animação .flash usada em scrollToGroup().
+// Clicar mostra só aquele grupo (esconde os outros, não só rola até ele);
+// clicar de novo no mesmo (já selecionado) volta a mostrar todos — mesmo
+// padrão de toggle já usado nos chips da barra de resumo do dashboard.
+let cfgSelectedGroup = null;
 function renderCfgSideNav() {
   const el = document.getElementById('cfgSideNav');
   if (!el) return;
   if (!cfg.groups.length) { el.innerHTML = ''; return; }
   el.innerHTML = cfg.groups.map(gr => {
     const stnCount = gr.stations.length;
-    return `<div class="sb-item" onclick="scrollToCfgGroup('${gr.id}')" tabindex="0">
+    return `<div class="sb-item${cfgSelectedGroup===gr.id?' active':''}" onclick="selectCfgGroup('${gr.id}')" tabindex="0">
       <span class="sb-name">${esc(gr.name)}</span>
       <span class="sb-count">${stnCount}</span>
     </div>`;
   }).join('');
 }
-function scrollToCfgGroup(gId) {
-  cfgGrpCollapsed[gId] = false; // já abre a config desse grupo, não só rola até ele
+function selectCfgGroup(gId) {
+  cfgSelectedGroup = cfgSelectedGroup === gId ? null : gId; // clicar de novo no mesmo desmarca (mostra todos)
+  if (cfgSelectedGroup) cfgGrpCollapsed[gId] = false; // já abre a config desse grupo
   renderStnList();
   const el = document.getElementById('grpcfg-' + gId);
   if (!el) return;
@@ -5043,7 +5047,8 @@ function renderStnList() {
   if (audioDelayInp) audioDelayInp.value = cfg.audioSilenceDelaySec ?? 90;
   renderNotifyGlobalFields();
   renderCfgSideNav();
-  el.innerHTML = cfg.groups.map(gr => {
+  const groupsToShow = cfgSelectedGroup ? cfg.groups.filter(gr => gr.id === cfgSelectedGroup) : cfg.groups;
+  el.innerHTML = groupsToShow.map(gr => {
     const grpGens = (gr.generators||[]).map(gen => genRowHtml(gen)).join('');
     const collapsed = !!cfgGrpCollapsed[gr.id];
     const stnCount = gr.stations.length;
@@ -5074,6 +5079,7 @@ function renderStnList() {
 
 function addGroup() {
   cfg.groups.push({ id:uid(), name:`Grupo ${cfg.groups.length+1}`, generators:[], stations:[] });
+  cfgSelectedGroup = null; // senão o grupo novo nasceria escondido atrás do filtro de um outro grupo
   renderStnList();
 }
 
@@ -5128,6 +5134,7 @@ function removeGroup(gId) {
     (gr.generators||[]).forEach(gen => { stopGenPoll(gen.id); delete liveGen[gen.id]; delete liveGenModbus[gen.id]; });
   }
   cfg.groups = cfg.groups.filter(g=>g.id!==gId);
+  if (cfgSelectedGroup === gId) cfgSelectedGroup = null; // grupo em foco foi removido — volta a mostrar todos
   renderStnList(); renderAll();
 }
 
