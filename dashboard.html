@@ -4885,8 +4885,11 @@ function renderCfgSideNav() {
   }).join('');
 }
 function selectCfgGroup(gId) {
-  cfgSelectedGroup = cfgSelectedGroup === gId ? null : gId; // clicar de novo no mesmo desmarca (mostra todos)
-  if (cfgSelectedGroup) cfgGrpCollapsed[gId] = false; // já abre a config desse grupo
+  // Clicar (ou clicar duas vezes) no grupo já selecionado só mantém ele em
+  // foco -- antes desmarcava e voltava a mostrar todos de uma vez, que é
+  // exatamente a bagunça visual que os outros ajustes de hoje evitam.
+  cfgSelectedGroup = gId;
+  cfgGrpCollapsed[gId] = false; // já abre a config desse grupo
   renderStnList();
   const el = document.getElementById('grpcfg-' + gId);
   if (!el) return;
@@ -5164,7 +5167,9 @@ function applyNotifyFilter() {
 }
 
 function selectNotifyItem(key) {
-  notifySelected = notifySelected === key ? null : key;
+  // Igual ao menu de Configurações: clicar (ou clicar duas vezes) no item já
+  // selecionado só mantém ele em foco, nunca desmarca pra mostrar tudo.
+  notifySelected = key;
   const isGroup = notifySelected && cfg.groups.some(g => g.id === notifySelected);
   if (isGroup) notifyGrpOpen[notifySelected] = true;
   renderNotifyGroupsList();
@@ -5298,6 +5303,10 @@ function removeGroup(gId) {
   // voltar a mostrar todos de uma vez (bagunça visual em configs com
   // muitos grupos, mesmo motivo do ajuste em addGroup/selectCfgGroup).
   if (cfgSelectedGroup === gId) cfgSelectedGroup = cfg.groups.length ? cfg.groups[0].id : null;
+  // Mesma ideia pro menu da Central de Notificações -- se o grupo removido
+  // era o que estava em foco lá, some a seleção sem cair em nenhuma seção
+  // válida, deixando a tela em branco. Volta pro padrão ("Envio geral").
+  if (notifySelected === gId) notifySelected = 'all';
   renderStnList(); renderAll();
 }
 
