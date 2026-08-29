@@ -5220,8 +5220,12 @@ function renderStnList() {
 }
 
 function addGroup() {
-  cfg.groups.push({ id:uid(), name:`Grupo ${cfg.groups.length+1}`, generators:[], stations:[] });
-  cfgSelectedGroup = null; // senão o grupo novo nasceria escondido atrás do filtro de um outro grupo
+  const newId = uid();
+  cfg.groups.push({ id:newId, name:`Grupo ${cfg.groups.length+1}`, generators:[], stations:[] });
+  // Seleciona só o grupo recém-criado -- com todos os grupos aparecendo de
+  // uma vez (comportamento antigo), a tela virava uma bagunça visual em
+  // configs com muitos grupos; assim abre focado só no que acabou de nascer.
+  cfgSelectedGroup = newId;
   renderStnList();
 }
 
