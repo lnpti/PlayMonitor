@@ -4746,7 +4746,7 @@ function stnRowHtml(s, gId) {
         <div><div class="lbl">Host / IP</div><input type="text" class="inp" placeholder="187.0.1.47" value="${esc(s.snmpHost||'')}" onchange="updStn('${s.id}','snmpHost',this.value)"></div>
         <div><div class="lbl">Porta</div><input type="number" class="inp" placeholder="161" value="${esc(s.snmpPort||'')}" min="1" max="65535" onchange="updStn('${s.id}','snmpPort',+this.value)"></div>
         ` : `
-        <div style="grid-column:span 2"><div class="lbl">URL da Telemetria</div><input type="url" class="inp" value="${esc(s.url)}" onchange="updStn('${s.id}','url',this.value)"></div>
+        <div style="grid-column:span 2"><div class="lbl">URL da Telemetria</div><input type="url" class="inp" placeholder="http://IP:56000/readTELEMETRY" value="${esc(s.url)}" onchange="updStn('${s.id}','url',this.value)"></div>
         `}
         <div><div class="lbl">Intervalo (s)</div><input type="number" class="inp" value="${s.interval||cfg.interval}" min="2" max="120" onchange="updStn('${s.id}','interval',+this.value)" ${s.txType==='bt'?'disabled title="BT usa WebSocket contínuo"':''}></div>
         <div style="padding-top:16px;display:flex;align-items:center;gap:6px">
@@ -5287,7 +5287,7 @@ function removeGroup(gId) {
 function addStation(gId) {
   const gr = cfg.groups.find(g=>g.id===gId); if(!gr) return;
   const newId = uid();
-  gr.stations.push({ id:newId, name:`Rádio ${gr.stations.length+1}`, url:'http://IP:56000/readTELEMETRY', streamUrl:'', generators:[], interval:cfg.interval, enabled:true });
+  gr.stations.push({ id:newId, name:`Rádio ${gr.stations.length+1}`, url:'', streamUrl:'', generators:[], interval:cfg.interval, enabled:true });
   cfgStnCollapsed[newId] = false;
   renderStnList();
 }
@@ -6396,7 +6396,7 @@ async function init() {
   });
 
   const allStns = cfg.groups.flatMap(g=>g.stations);
-  const hasReal = allStns.some(s => s.txType==='snmp' ? hasSNMPHost(s) : !s.url.includes('IP:'));
+  const hasReal = allStns.some(s => s.txType==='snmp' ? hasSNMPHost(s) : hasTelemetryUrl(s));
   if (!hasReal || !allStns.length) openCfg();
   cfg.groups.forEach(gr => {
     gr.stations.forEach(s => startPoll(s));
