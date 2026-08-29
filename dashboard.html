@@ -5288,7 +5288,10 @@ function removeGroup(gId) {
     (gr.generators||[]).forEach(gen => { stopGenPoll(gen.id); delete liveGen[gen.id]; delete liveGenModbus[gen.id]; });
   }
   cfg.groups = cfg.groups.filter(g=>g.id!==gId);
-  if (cfgSelectedGroup === gId) cfgSelectedGroup = null; // grupo em foco foi removido — volta a mostrar todos
+  // Grupo em foco foi removido -- foca no primeiro que sobrou em vez de
+  // voltar a mostrar todos de uma vez (bagunça visual em configs com
+  // muitos grupos, mesmo motivo do ajuste em addGroup/selectCfgGroup).
+  if (cfgSelectedGroup === gId) cfgSelectedGroup = cfg.groups.length ? cfg.groups[0].id : null;
   renderStnList(); renderAll();
 }
 
