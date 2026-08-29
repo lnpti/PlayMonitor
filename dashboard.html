@@ -4175,7 +4175,10 @@ function renderStreamSection(stn, ss) {
   const sourcesToShow = stn.streamMount ? (ss.mainSource ? [ss.mainSource] : []) : (ss.sources || []);
   const mounts = sourcesToShow.map(src => {
     const listeners  = src.listeners ?? src.Listeners ?? 0;
-    const peak       = src.listener_peak ?? src.ListenerPeak ?? 0;
+    // Pico calculado pelo app (histórico do dia), não o do próprio servidor
+    // -- esse último zera toda vez que o Icecast/Shoutcast/encoder
+    // reconecta, então "pico desde sempre hoje" ficava incerto.
+    const peak       = todaysListenerPeak(stn.id) ?? listeners;
     const bitrate    = src.bitrate ?? src.Bitrate ?? 0;
     const fmt        = src.server_type || '';
     const channels   = src['ice-channels'] || '';
