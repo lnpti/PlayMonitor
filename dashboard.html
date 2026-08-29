@@ -893,7 +893,9 @@ body.dragging-group *{cursor:grabbing!important}
           <div id="notifyBlock-creds">
             <div id="notifySection-creds" class="flash-anchor">
               <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
-              <div style="font-size:10px;color:var(--muted);margin-bottom:8px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo.</div>
+              <div style="font-size:10px;color:var(--muted);margin-bottom:12px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo. Senha e token ficam salvos cifrados no computador.</div>
+
+              <div style="font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px">E-mail (SMTP)</div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
                 <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
                 <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
@@ -901,12 +903,16 @@ body.dragging-group *{cursor:grabbing!important}
                   <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
                 </label>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
                 <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
                 <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
               </div>
-              <input type="text" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
+
+              <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+
+              <div style="font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px">Telegram</div>
+              <input type="password" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
             </div>
             <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
           </div>
