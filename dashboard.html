@@ -5227,6 +5227,11 @@ function addGroup() {
   // configs com muitos grupos; assim abre focado só no que acabou de nascer.
   cfgSelectedGroup = newId;
   renderStnList();
+  // O botão "Adicionar Grupo" fica no rodapé, visível em qualquer aba --
+  // mas o grupo novo só aparece editável na aba Configurações, então troca
+  // pra lá (senão parece que nada aconteceu, se o usuário estava em
+  // Central de Notificações ou Atualizações).
+  setCfgTab('settings');
 }
 
 function addGrpGen(gId) {
