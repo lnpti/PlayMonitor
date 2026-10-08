@@ -2311,8 +2311,23 @@ function parseTel(raw) {
   return f;
 }
 
+// Firmwares novos do XT (ex.: XT-6K) respondem JSON em vez de "CHAVE:valor;...".
+// Achata pro mesmo mapa de strings que parseTel() devolve, pra structData()
+// reaproveitar as mesmas regexes dos campos que têm o mesmo formato de texto.
+function parseTelJson(raw) {
+  let j;
+  try { j = JSON.parse(raw); } catch (e) { return null; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+  const f = {};
+  for (const [k, v] of Object.entries(j)) if (v != null) f[k] = String(v).trim();
+  if (f.RFDRIVER && !f.RFIN) f.RFIN = f.RFDRIVER;
+  return f;
+}
+
 function structData(raw) {
-  const f = parseTel(raw);
+  const jsonF = (raw||'').trim().startsWith('{') ? parseTelJson(raw.trim()) : null;
+  const isJson = !!jsonF;
+  const f = jsonF || parseTel(raw);
   const re = (str,re) => { const m=(str||'').match(re); return m?m.slice(1):null; };
 
   const fm = re(f.FWD, /^([\d.]+)\s*W\s*\[\s*([\d.]+)\s*W/);
@@ -2323,16 +2338,31 @@ function structData(raw) {
   const rfm = re(f.RFIN, /^([\d.]+)\s*W\s*\|\s*([\d.]+)\s*V\s*\|\s*([\d.]+)\s*A/);
   const pi = x => x!=null ? parseInt(x) : null;
 
+  // XT-6K: corrente do PA vem como um único total (sem as 3 etapas)...
+  let ipa = im ? { a1:parseFloat(im[0]), a2:parseFloat(im[1]), a3:parseFloat(im[2]), tot:parseFloat(im[3]) } : null;
+  if (!ipa && isJson && /^-?[\d.]+$/.test(f.IPA||'')) ipa = { a1:null, a2:null, a3:null, tot:parseFloat(f.IPA) };
+
+  // ...e a rede só traz R/S/T; a bateria vem separada em VBAT/IBAT.
+  let grid = gm ? { r:parseFloat(gm[0]), s:parseFloat(gm[1]), t:parseFloat(gm[2]), bat:parseFloat(gm[3]), batA:parseFloat(gm[4]) } : null;
+  if (!grid && isJson) {
+    const g3 = re(f.REDE, /R:\s*([\d.]+)V\s*S:\s*([\d.]+)V\s*T:\s*([\d.]+)V/);
+    if (g3) grid = { r:parseFloat(g3[0]), s:parseFloat(g3[1]), t:parseFloat(g3[2]),
+      bat: f.VBAT!=null ? parseFloat(f.VBAT) : null, batA: f.IBAT!=null ? parseFloat(f.IBAT) : 0 };
+  }
+
+  // JSON manda FREQ como inteiro em passos de 10 kHz (9530 = 95,30 MHz).
+  const freq = isJson && /^\d{4,5}$/.test(f.FREQ||'') ? (parseInt(f.FREQ)/100).toFixed(2)+' MHz' : (f.FREQ||'');
+
   return {
     fwd: { w: fm ? parseFloat(fm[0]) : null, tgt: fm ? parseFloat(fm[1]) : (f.TARGET ? parseFloat(f.TARGET) : null) },
     ref: { w: rm ? parseFloat(rm[0]) : null, vswr: rm ? parseFloat(rm[1]) : null, mm: rm ? parseFloat(rm[2]) : null, rl: rm ? parseFloat(rm[3]) : null },
     temp: tm ? parseFloat(tm[0]) : null,
     vpa: f.VPA ? parseFloat(f.VPA) : null,
-    ipa: im ? { a1:parseFloat(im[0]), a2:parseFloat(im[1]), a3:parseFloat(im[2]), tot:parseFloat(im[3]) } : null,
-    grid: gm ? { r:parseFloat(gm[0]), s:parseFloat(gm[1]), t:parseFloat(gm[2]), bat:parseFloat(gm[3]), batA:parseFloat(gm[4]) } : null,
+    ipa,
+    grid,
     rfin: rfm ? { w:parseFloat(rfm[0]), v:parseFloat(rfm[1]), a:parseFloat(rfm[2]) } : null,
     faults: (v => /^(ok|0)$/i.test(v) ? '' : v)((f.FAIL||'').trim()),
-    freq: f.FREQ||'', model: f.MOD||'', rds: f.RDS==='ON', rf: f.RF==='ON',
+    freq, model: f.MOD||'', rds: f.RDS==='ON', rf: f.RF==='ON',
     mpx: f.MPX||'', mpx2: pi(f.MPX2)||0,
     left: pi(f.LEFT)||0, right: pi(f.RIGHT)||0,
     preset: f.PRESET||'', time: f.TIME||'', uptime: f.UPTIME||'',
@@ -2829,7 +2859,7 @@ function renderCard(stn, st, opts = {}) {
           ${d.ipa ? `<div>
             <div class="mm-lbl" style="margin-bottom:3px">Corrente IPA Total</div>
             <div style="display:flex;align-items:baseline;gap:4px"><span class="pa-v">${n(d.ipa.tot)}</span><span style="color:var(--muted);font-size:12px">A</span></div>
-            <div class="pa-stages">${n(d.ipa.a1)} A · ${n(d.ipa.a2)} A · ${n(d.ipa.a3)} A</div>
+            ${d.ipa.a1!=null ? `<div class="pa-stages">${n(d.ipa.a1)} A · ${n(d.ipa.a2)} A · ${n(d.ipa.a3)} A</div>` : ''}
           </div>` : ''}
           ${gridHtml}
         </div>
