@@ -5630,6 +5630,7 @@ let bannerDismissed = new Set(); // `${genId}:${condKey}`
 const ALERT_DELAYS = {
   gridDown: 4000,
   notAuto: 30000,
+  moduleLink: 60000,
   genFailedToStart: 45000,
   genNoVoltage: 8000,
   battLow: 30000,
@@ -6099,14 +6100,22 @@ function evaluateGenAlerts(gen, gs) {
   // pra tudo (inclusive ALARMLEVEL, que pode aparecer como 65535/"Shutdown" na
   // interface do próprio DSE sem ser um alarme real do gerador). Sem visão
   // nenhuma desse gerador até a ligação voltar, então avisa e para por aqui.
+  // Só avisa se a perda persistir por ALERT_DELAYS.moduleLink -- um LINK:0
+  // de um ou dois ciclos de leitura é comum nesse módulo e voltava sozinho,
+  // gerando um par "sem ligação"/"restabelecida" a cada soluço. Enquanto não
+  // avisa, segue ignorando os dados (sentinelas), como antes.
   if (d.link === false) {
-    if (!st.active.moduleLink) {
-      st.active.moduleLink = true;
-      addEvent(gId, gName, '🚨', 'crit', 'moduleLink', `${genLabel}: SEM LIGAÇÃO COM O CONTROLADOR`,
-        'Módulo DSE855 acessível, mas sem comunicação com a placa do gerador — dados indisponíveis.');
-    }
+    if (!st.pending.moduleLink && !st.active.moduleLink)
+      setPendingAlert(gId, 'moduleLink', ALERT_DELAYS.moduleLink, () => {
+        if (liveGen[gId]?.data?.link !== false) return;
+        genAlertSt[gId].active.moduleLink = true;
+        addEvent(gId, gName, '🚨', 'crit', 'moduleLink', `${genLabel}: SEM LIGAÇÃO COM O CONTROLADOR`,
+          'Módulo DSE855 acessível, mas sem comunicação com a placa do gerador — dados indisponíveis.');
+        updateBell(); renderAlertBanner();
+      });
     st.prevData = null; updateBell(); renderAlertBanner(); return;
   }
+  clearPendingAlert(gId, 'moduleLink');
   if (st.active.moduleLink) {
     st.active.moduleLink = false;
     addEvent(gId, gName, '🟢', 'ok', 'moduleLink', `${genLabel}: Ligação com o controlador restabelecida`);
