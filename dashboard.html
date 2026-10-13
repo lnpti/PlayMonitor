@@ -3688,6 +3688,13 @@ function evaluateStnConnAlerts(stn) {
 
   if (st?.err) {
     gs.fetchFailCount = (gs.fetchFailCount||0) + 1;
+    // Os 3 tipos mantêm o último dado lido quando uma tentativa falha (pra uma
+    // falha isolada não piscar o card). Passou do limite, esse dado é velho
+    // demais pra continuar valendo: sem descartar, o card seguia mostrando
+    // potência/VSWR/temperatura congelados com bolinha verde, a rádio contava
+    // como online no resumo/filtros, e o histórico gravava o valor parado a
+    // cada tentativa. Sem dado, tudo isso passa a tratar como offline.
+    if (gs.fetchFailCount >= 3) st.data = null;
     if (gs.fetchFailCount >= 3 && !gs.active.stnOffline) {
       gs.active.stnOffline = true;
       addEvent(stn.id, stn.name, '🔴', 'crit', 'stnOffline', `${stnLabel}: TRANSMISSOR INACESSÍVEL`,
