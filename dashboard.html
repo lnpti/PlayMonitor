@@ -160,6 +160,7 @@ body.dragging-group *{cursor:grabbing!important}
 
 /* fault banner */
 .fault-bar{background:var(--crit-bg);border-bottom:1px solid var(--crit);padding:6px 14px;display:flex;align-items:center;gap:8px;color:var(--crit);font-weight:700;font-size:12px}
+.stale-bar{background:var(--warn-bg);border-bottom:1px solid var(--warn);padding:5px 14px;display:flex;align-items:center;gap:7px;color:var(--warn);font-weight:600;font-size:11px}
 
 /* card head */
 .c-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--bdr);background:var(--surf2);gap:8px;cursor:pointer;user-select:none}
@@ -2701,6 +2702,7 @@ function renderBTCard(stn, st, opts = {}) {
     ].filter(Boolean).join(' · ');
 
     body = `
+      ${staleHint(st)}
       ${alarmBar}
       <div class="m-grid">
         <div class="m-sec">
@@ -2834,6 +2836,7 @@ function renderCard(stn, st, opts = {}) {
       </div>` : '';
 
     body = `
+      ${staleHint(st)}
       ${hasFault ? `<div class="fault-bar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> FALHA DETECTADA: ${esc(d.faults)}</div>` : ''}
       <div class="m-grid">
         <div class="m-sec">
@@ -2976,6 +2979,7 @@ function renderSNMPCard(stn, st, opts = {}) {
     const hasAudio = d.audioLeft != null || d.audioRight != null || d.audioMpx != null;
 
     body = `
+      ${staleHint(st)}
       ${hasFault ? `<div class="fault-bar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> FALHA DETECTADA${d.statusText ? ': '+esc(d.statusText) : ''}</div>` : ''}
       <div class="m-grid">
         <div class="m-sec">
@@ -4191,6 +4195,16 @@ const icoBell = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" str
 const icoAntenna = `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11a9 9 0 0 1 9-9"/><path d="M4 11a5 5 0 0 1 5-5"/><circle cx="4" cy="16" r="2"/><path d="M20 4 11 13"/><path d="m16 8 4-4-4 8"/></svg>`;
 const icoSearch = `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
 const icoNote = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+
+// Faixa de aviso quando a última tentativa de leitura falhou mas o card ainda
+// mostra o último dado bom (as 2 primeiras falhas, antes de descartá-lo --
+// ver evaluateStnConnAlerts). Sem isso, números parados pareciam ao vivo.
+function staleHint(st) {
+  if (!st?.err || !st.data) return '';
+  const age = st.ts ? Math.max(0, Math.round((Date.now() - st.ts) / 1000)) : null;
+  const when = st.ts ? new Date(st.ts).toLocaleTimeString('pt-BR') : '';
+  return `<div class="stale-bar">${icoWarnTriangle}<span>Sem resposta${age != null ? ` há ${fmtDuration(age)}` : ''} — mostrando a última leitura${when ? ` (${when})` : ''}</span></div>`;
+}
 
 function renderStreamSection(stn, ss) {
   if (cfg.streamingDisabled) return ''; // ponto único: some de todo card (XT/BT/RUS/compacto) de uma vez
