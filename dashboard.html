@@ -160,6 +160,17 @@ body.dragging-group *{cursor:grabbing!important}
 
 /* fault banner */
 .fault-bar{background:var(--crit-bg);border-bottom:1px solid var(--crit);padding:6px 14px;display:flex;align-items:center;gap:8px;color:var(--crit);font-weight:700;font-size:12px}
+.c-head-tools{display:inline-flex;align-items:center;gap:8px}
+.maint-btn{display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid transparent;border-radius:5px;padding:2px 5px;color:var(--muted);cursor:pointer;font-size:10px;font-weight:700;font-family:inherit;opacity:.55;transition:opacity .15s,border-color .15s;flex-shrink:0}
+.maint-btn:hover{opacity:1;border-color:var(--bdr2)}
+.maint-btn.on{opacity:1;color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+.maint-menu{position:fixed;z-index:300;width:250px;background:var(--surf);border:1px solid var(--bdr2);border-radius:9px;box-shadow:0 14px 34px rgba(0,0,0,.45);padding:6px;display:flex;flex-direction:column;gap:2px}
+.maint-menu-hd{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--txt);padding:5px 7px 3px}
+.maint-menu-note{font-size:10px;color:var(--muted);padding:0 7px 6px;line-height:1.4}
+.maint-opt{background:none;border:none;text-align:left;padding:7px 9px;border-radius:6px;font-size:12px;font-weight:600;color:var(--txt);cursor:pointer;font-family:inherit}
+.maint-opt:hover{background:var(--accent-dim)}
+.maint-opt.maint-end{color:var(--crit);border-top:1px solid var(--bdr);border-radius:0 0 6px 6px;margin-top:3px}
+.al-maint-tag{font-size:9px;font-weight:700;color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn);border-radius:4px;padding:0 5px;margin-left:6px;white-space:nowrap}
 .mod-sec{padding:10px 14px;border-top:1px solid var(--bdr)}
 .mod-sec .sec-lbl{margin-bottom:7px}
 .mod-meta{margin-left:8px;color:var(--muted);font-weight:600;letter-spacing:0;text-transform:none;font-size:10px}
@@ -2785,7 +2796,7 @@ function renderBTCard(stn, st, opts = {}) {
       </div>
       <div style="display:flex;align-items:center;gap:6px">
         ${onBadge}
-        <svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <span class="c-head-tools">${maintBtn(stn.id)}<svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
       </div>
     </div>
     <div id="cbody-${stn.id}"${cardCollapsed[stn.id]?' style="display:none"':''}>
@@ -2813,7 +2824,7 @@ function renderCard(stn, st, opts = {}) {
           <span class="${dotCls}"></span>
           <div><div class="stn-name">${esc(stn.name)}</div></div>
         </div>
-        <svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <span class="c-head-tools">${maintBtn(stn.id)}<svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
       </div>
       <div id="cbody-${stn.id}"${cardCollapsed[stn.id]?' style="display:none"':''}>
         ${innerContent}
@@ -2956,7 +2967,7 @@ function renderCard(stn, st, opts = {}) {
       <div style="display:flex;align-items:center;gap:10px">
         ${d ? `<span class="rf-badge ${d.rf?'on':'off'}">● RF ${d.rf?'ON':'OFF'}</span>` : ''}
         ${err&&d ? `<span style="color:var(--warn);font-size:10px;display:inline-flex;align-items:center;gap:4px">${icoWarnTriangle} Falha na atualização</span>` : ''}
-        <svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <span class="c-head-tools">${maintBtn(stn.id)}<svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
       </div>
     </div>
     <div id="cbody-${stn.id}"${cardCollapsed[stn.id]?' style="display:none"':''}>
@@ -2980,7 +2991,7 @@ function renderSNMPCard(stn, st, opts = {}) {
           <span class="${dotCls}"></span>
           <div><div class="stn-name">${esc(stn.name)}</div></div>
         </div>
-        <svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <span class="c-head-tools">${maintBtn(stn.id)}<svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
       </div>
       <div id="cbody-${stn.id}"${cardCollapsed[stn.id]?' style="display:none"':''}>
         ${innerContent}
@@ -3087,7 +3098,7 @@ function renderSNMPCard(stn, st, opts = {}) {
       <div style="display:flex;align-items:center;gap:10px">
         ${d ? `<span class="rf-badge ${d.powerState==='Ligado'?'on':'off'}">● RF ${d.powerState==='Ligado'?'ON':'OFF'}</span>` : ''}
         ${err&&d ? `<span style="color:var(--warn);font-size:10px;display:inline-flex;align-items:center;gap:4px">${icoWarnTriangle} Falha na atualização</span>` : ''}
-        <svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <span class="c-head-tools">${maintBtn(stn.id)}<svg id="cchev-${stn.id}" class="grp-chev${cardCollapsed[stn.id]?'':' open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></span>
       </div>
     </div>
     <div id="cbody-${stn.id}"${cardCollapsed[stn.id]?' style="display:none"':''}>
@@ -3144,6 +3155,7 @@ function renderCardCompact(stn, st) {
       ${extraBadge}
       ${streamBadge}
       ${genBadge}
+      ${maintBtn(stn.id)}
       <svg class="grp-chev${expanded ? ' open' : ''}" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </div>
   </div>`;
@@ -3546,6 +3558,7 @@ function renderGroup(gr) {
         <span class="grp-count">${stnCount} rádio${stnCount!==1?'s':''}</span>
       </div>
       <div class="group-hd-right">
+        ${maintBtn(gr.id)}
         ${densityToggle}
         ${genStatusBadge(gens)}
         <svg id="grpchev-${gr.id}" class="grp-chev ${isCollapsed?'':'open'}" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
@@ -4239,6 +4252,44 @@ function staleHint(st) {
   return `<div class="stale-bar">${icoWarnTriangle}<span>Sem resposta${age != null ? ` há ${fmtDuration(age)}` : ''} — mostrando a última leitura${when ? ` (${when})` : ''}</span></div>`;
 }
 
+/* ── MODO MANUTENÇÃO: botão e menu ── */
+const icoWrench = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
+
+function maintBtn(id) {
+  const m = maintenanceActive(id);
+  const until = m ? fmtMaintUntil(m.until) : '';
+  const title = m
+    ? `Em manutenção até ${until}${m.targetId !== id ? ' (coberto por: ' + maintTargetName(m.targetId) + ')' : ''} — clique para opções`
+    : 'Modo manutenção — pausa os alertas';
+  return `<button type="button" class="maint-btn${m ? ' on' : ''}" title="${esc(title)}" onclick="event.stopPropagation();openMaintMenu('${id}', this)">${icoWrench}${m ? `<span>${until}</span>` : ''}</button>`;
+}
+
+function closeMaintMenu() { document.getElementById('maintMenu')?.remove(); }
+function openMaintMenu(id, anchor) {
+  closeMaintMenu();
+  const m = maintenanceActive(id);
+  const inherited = m && m.targetId !== id;
+  let html = `<div class="maint-menu-hd">${icoWrench} Manutenção — ${esc(maintTargetName(id))}</div>`;
+  if (inherited) {
+    const t = maintTargetName(m.targetId);
+    html += `<div class="maint-menu-note">Já coberto pela manutenção de <b>${esc(t)}</b> até ${fmtMaintUntil(m.until)}.</div>`
+      + `<button type="button" class="maint-opt maint-end" onclick="endMaintenance('${m.targetId}','manual');closeMaintMenu()">Encerrar a manutenção de ${esc(t)}</button>`;
+  } else {
+    html += `<div class="maint-menu-note">Pausa e-mail/Telegram, sino e faixa de alertas${m ? ` — ativa até <b>${fmtMaintUntil(m.until)}</b>` : ''}. Ao acabar, o que continuar com problema avisa de novo.</div>`
+      + MAINT_DURATIONS.map(d => `<button type="button" class="maint-opt" onclick="startMaintenance('${id}',${d.h});closeMaintMenu()">${m ? 'Prorrogar por ' : ''}${d.label}</button>`).join('')
+      + (m ? `<button type="button" class="maint-opt maint-end" onclick="endMaintenance('${id}','manual');closeMaintMenu()">Encerrar manutenção agora</button>` : '');
+  }
+  const el = document.createElement('div');
+  el.id = 'maintMenu'; el.className = 'maint-menu'; el.innerHTML = html;
+  document.body.appendChild(el);
+  const r = anchor.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+  el.style.top = (r.bottom + 4 + h > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+}
+document.addEventListener('click', e => { if (!e.target.closest('#maintMenu') && !e.target.closest('.maint-btn')) closeMaintMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMaintMenu(); });
+
 /* ── MÓDULOS DE RF (XT-6K) ──
    O equipamento manda a potência de cada módulo, mas não diz quantos estão
    instalados: um slot vazio e um módulo queimado leem igual (0 W). Por isso o
@@ -4692,7 +4743,7 @@ function renderGenSection(gen, gs, opts = {}) {
   }
 
   const genChevSvg = '<svg id="genchev-' + gen.id + '" class="grp-chev' + (collapsed ? '' : ' open') + '" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
-  const bar = '<div class="sec-bar sec-bar-gen" style="cursor:pointer;user-select:none">' + icoBolt + '<span class="sec-bar-lbl">' + esc(gen.name||'Gerador') + '</span>' + fuelBadge + modeBadge + badge + genChevSvg + '</div>';
+  const bar = '<div class="sec-bar sec-bar-gen" style="cursor:pointer;user-select:none">' + icoBolt + '<span class="sec-bar-lbl">' + esc(gen.name||'Gerador') + '</span>' + fuelBadge + modeBadge + badge + maintBtn(gen.id) + genChevSvg + '</div>';
   const genBodyHide = collapsed ? ' style="display:none"' : '';
 
   const viaModbus = !gen.url && gen.modbusHost;
@@ -5784,10 +5835,131 @@ function offlineReminder(st, key, send) {
   send(since ? fmtDuration(Math.round((now - since) / 1000)) : null);
 }
 
+/* ── MODO MANUTENÇÃO ──
+   Pausa os alertas de um grupo, de uma rádio ou de um gerador por um prazo
+   que termina sozinho (1h a 7 dias) -- pra mexer no equipamento, ou pra um
+   defeito de longa duração (ex.: controlador fora do ar esperando peça) não
+   ficar mandando aviso de 30 em 30 minutos. Durante a manutenção o evento
+   AINDA entra no histórico (marcado), mas não manda e-mail/Telegram e não
+   acende o sino nem a faixa. O estado real do equipamento continua
+   aparecendo normal nos cards: o que se pausa é o aviso, não a leitura.
+   Ao acabar (prazo ou "encerrar"), o estado de alerta do que estava coberto
+   é zerado, então tudo que AINDA estiver com problema avisa de novo -- senão
+   um defeito que ficou ativo durante a manutenção ficaria mudo pra sempre. */
+const MAINT_KEY = 'snMon_maint_v1';
+const MAINT_DURATIONS = [
+  { h: 1, label: '1 hora' }, { h: 4, label: '4 horas' }, { h: 8, label: '8 horas' },
+  { h: 24, label: '24 horas' }, { h: 168, label: '7 dias' },
+];
+let maintenance = {}; // { [grupo|rádio|gerador id]: { since, until } }
+
+function loadMaintenance() {
+  try { maintenance = JSON.parse(localStorage.getItem(MAINT_KEY)) || {}; } catch(e) { maintenance = {}; }
+}
+function saveMaintenance() {
+  try { localStorage.setItem(MAINT_KEY, JSON.stringify(maintenance)); } catch(e) {}
+}
+
+// Quem "cobre" um id: ele mesmo, a rádio dona (se for gerador de rádio) e o grupo.
+function maintScopeIds(id) {
+  for (const gr of cfg.groups) {
+    if (gr.id === id) return [id];
+    if ((gr.generators||[]).some(g => g.id === id)) return [id, gr.id];
+    for (const s of gr.stations||[]) {
+      if (s.id === id) return [id, gr.id];
+      if ((s.generators||[]).some(g => g.id === id)) return [id, s.id, gr.id];
+    }
+  }
+  return [id];
+}
+// Ids que ficam debaixo de um alvo (o próprio, rádios e geradores dele).
+function maintMemberIds(id) {
+  const out = [id];
+  const addGens = list => (list||[]).forEach(g => out.push(g.id));
+  for (const gr of cfg.groups) {
+    if (gr.id === id) { addGens(gr.generators); for (const s of gr.stations||[]) { out.push(s.id); addGens(s.generators); } }
+    else for (const s of gr.stations||[]) if (s.id === id) addGens(s.generators);
+  }
+  return out;
+}
+function maintTargetName(id) {
+  for (const gr of cfg.groups) {
+    if (gr.id === id) return `Grupo ${gr.name}`;
+    for (const g of gr.generators||[]) if (g.id === id) return `${g.name||'Gerador'} (${gr.name})`;
+    for (const s of gr.stations||[]) {
+      if (s.id === id) return `${s.name} (${gr.name})`;
+      for (const g of s.generators||[]) if (g.id === id) return `${g.name||'Gerador'} (${s.name})`;
+    }
+  }
+  return id;
+}
+function maintenanceActive(id) {
+  const now = Date.now();
+  for (const t of maintScopeIds(id)) {
+    const m = maintenance[t];
+    if (m && m.until > now) return { ...m, targetId: t };
+  }
+  return null;
+}
+const isInMaintenance = id => !!maintenanceActive(id);
+
+function fmtMaintUntil(ts) {
+  const d = new Date(ts);
+  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
+}
+
+function startMaintenance(id, hours) {
+  const name = maintTargetName(id);
+  const until = Date.now() + hours * 3600 * 1000;
+  // Registra ANTES de ligar o modo, pra o próprio aviso de início seguir o
+  // caminho normal (quem recebe nível informativo fica sabendo).
+  const label = (MAINT_DURATIONS.find(d => d.h === hours) || {}).label || `${hours}h`;
+  addEvent(id, name, '🔧', 'info', 'maintenance', `${name}: Em manutenção por ${label}`,
+    `Alertas pausados até ${fmtMaintUntil(until)}.`);
+  maintenance[id] = { since: maintenance[id]?.since || Date.now(), until };
+  saveMaintenance();
+  updateBell(); renderAlertBanner(); renderAll();
+}
+
+// Zera o estado de alerta de tudo que estava coberto, pra o que continuar com
+// problema ser avisado de novo (ver comentário do bloco).
+function resetAlertStateUnder(id) {
+  for (const mid of maintMemberIds(id)) {
+    const st = genAlertSt[mid];
+    if (st) {
+      for (const k of Object.keys(st.active)) st.active[k] = false;
+      for (const k of Object.keys(st.pending)) { clearTimeout(st.pending[k]); delete st.pending[k]; }
+      st.lastReminder = {}; st.offlineSince = {};
+    }
+    // streaming alerta por transição (online -> offline): se está fora agora,
+    // finge que estava no ar pra a próxima leitura contar como queda de novo.
+    if (streamAlertSt[mid] && liveStream[mid]?.online === false) streamAlertSt[mid].prevOnline = true;
+  }
+  saveAlertState();
+}
+
+function endMaintenance(id, reason) {
+  if (!maintenance[id]) return;
+  delete maintenance[id];
+  saveMaintenance();
+  resetAlertStateUnder(id);
+  const name = maintTargetName(id);
+  addEvent(id, name, '🔧', 'info', 'maintenance', `${name}: Manutenção encerrada`,
+    reason === 'expirou' ? 'O prazo acabou — os alertas voltaram.' : 'Encerrada manualmente — os alertas voltaram.');
+  updateBell(); renderAlertBanner(); renderAll();
+}
+
+function checkMaintenanceExpiry() {
+  const now = Date.now();
+  for (const id of Object.keys(maintenance)) if (maintenance[id].until <= now) endMaintenance(id, 'expirou');
+}
+
 function addEvent(genId, genName, icon, level, condKey, msg, detail) {
   const ts = Date.now();
   const id = `${ts}-${Math.random().toString(36).slice(2,7)}`;
-  eventLog.unshift({ id, ts, icon, level, condKey, msg, detail: detail||'', genId, genName });
+  const inMaint = isInMaintenance(genId);
+  eventLog.unshift({ id, ts, icon, level, condKey, msg, detail: detail||'', genId, genName, ...(inMaint ? { maint: true } : {}) });
   if (eventLog.length > 200) eventLog.pop();
   // New event for same condition re-enables the banner strip
   if (condKey) bannerDismissed.delete(`${genId}:${condKey}`);
@@ -5795,7 +5967,7 @@ function addEvent(genId, genName, icon, level, condKey, msg, detail) {
   updateBell();
   renderAlertBanner();
   if (document.getElementById('alertLogModal')?.classList.contains('open')) renderAlertLogBody();
-  notifyGroupOfEvent(genId, level, condKey, msg, detail, ts);
+  if (!inMaint) notifyGroupOfEvent(genId, level, condKey, msg, detail, ts);
 }
 
 /* ── Notificações por e-mail (SMTP) e Telegram, por grupo/local ── */
@@ -5917,8 +6089,8 @@ function notifyGroupOfEvent(genId, level, condKey, msg, detail, ts) {
 
 function updateBell() {
   const bellKeys = ['dse855Offline','gridDown','genFailedToStart','genNoVoltage','controllerAlarm','modbusAlarm','moduleLink','battLow','oilLow','streamDown','stnOffline'];
-  const active = Object.values(genAlertSt).some(st =>
-    Object.entries(st.active).some(([k,v]) => v && bellKeys.includes(k))
+  const active = Object.entries(genAlertSt).some(([id, st]) =>
+    !isInMaintenance(id) && Object.entries(st.active).some(([k,v]) => v && bellKeys.includes(k))
   );
   const cnt = document.getElementById('bellCnt');
   if (!cnt) return;
@@ -5931,6 +6103,7 @@ function renderAlertBanner() {
   if (!banner) return;
   const strips = [];
   for (const [genId, st] of Object.entries(genAlertSt)) {
+    if (isInMaintenance(genId)) continue;
     for (const [condKey, active] of Object.entries(st.active)) {
       if (!active) continue;
       const dismissKey = `${genId}:${condKey}`;
@@ -5987,14 +6160,14 @@ function renderAlertLogBody() {
   body.innerHTML = filtered.map(ev => `<div class="al-log-entry">
     <span class="al-log-icon">${eventIconSvg(ev.icon, ev.level)}</span>
     <div class="al-log-body">
-      <div class="al-log-msg">${esc(ev.msg)}</div>
+      <div class="al-log-msg">${esc(ev.msg)}${ev.maint ? ' <span class="al-maint-tag">em manutenção — não notificado</span>' : ''}</div>
       ${ev.detail ? `<div class="al-log-det">${esc(ev.detail)}</div>` : ''}
     </div>
     <span class="al-log-ts">${fmtEventTs(ev.ts)}</span>
   </div>`).join('');
 }
 
-function openAlertLog()  { renderAlertLogBody(); openModalEl('alertLogModal'); }
+function openAlertLog() { renderAlertLogBody(); openModalEl('alertLogModal'); }
 function closeAlertLog() { closeModalEl('alertLogModal'); }
 function toggleAlertLog() {
   document.getElementById('alertLogModal').classList.contains('open') ? closeAlertLog() : openAlertLog();
@@ -6569,11 +6742,15 @@ async function init() {
   loadGenMetricHistory();
   loadStnUptimeHistory();
   loadXtModsSeen();
+  loadMaintenance();
   loadGroupLayout();
   loadGroupDensity();
   loadPanelsHidden();
   renderStnList();
   renderAll();
+  // Manutenção que venceu com o app fechado também precisa "acordar" os alertas
+  checkMaintenanceExpiry();
+  setInterval(checkMaintenanceExpiry, 30 * 1000);
   checkDailyAutoBackup();
   setInterval(checkDailyAutoBackup, 60*60*1000);
   updateBell();
