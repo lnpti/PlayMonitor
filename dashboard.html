@@ -6251,9 +6251,6 @@ function evaluateGenAlerts(gen, gs) {
         if ((liveGen[gId]?.data?.rpm ?? 0) === 0) {
           addEvent(gId, gName, '⚪', 'info', 'genRunning', `${genLabel}: Gerador desligado`);
           endGenRun(gId, Date.now());
-          const curr = liveGen[gId]?.data;
-          if (curr && !genAlertSt[gId].active.gridDown && curr.modeStr === 'AUTO')
-            addEvent(gId, gName, '🟢', 'ok', null, `${genLabel}: Sistema normal — AUTO`);
         }
       });
   }
