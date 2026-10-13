@@ -160,6 +160,20 @@ body.dragging-group *{cursor:grabbing!important}
 
 /* fault banner */
 .fault-bar{background:var(--crit-bg);border-bottom:1px solid var(--crit);padding:6px 14px;display:flex;align-items:center;gap:8px;color:var(--crit);font-weight:700;font-size:12px}
+.mod-sec{padding:10px 14px;border-top:1px solid var(--bdr)}
+.mod-sec .sec-lbl{margin-bottom:7px}
+.mod-meta{margin-left:8px;color:var(--muted);font-weight:600;letter-spacing:0;text-transform:none;font-size:10px}
+.mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.mod-cell{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 4px;border-radius:5px;border:1px solid var(--bdr);background:var(--surf2)}
+.mod-cell.ok{border-color:var(--good);background:var(--good-bg)}
+.mod-cell.wn{border-color:var(--warn);background:var(--warn-bg)}
+.mod-cell.cr{border-color:var(--crit);background:var(--crit-bg)}
+.mod-n{font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em}
+.mod-v{font-size:13px;font-weight:700;color:var(--num);font-variant-numeric:tabular-nums}
+.mod-cell.wn .mod-v{color:var(--warn)}
+.mod-cell.cr .mod-v{color:var(--crit)}
+.mod-a{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mod-forget{margin-left:8px;background:none;border:none;color:var(--accent);font-size:10px;font-family:inherit;cursor:pointer;text-decoration:underline;letter-spacing:0;text-transform:none}
 .stale-bar{background:var(--warn-bg);border-bottom:1px solid var(--warn);padding:5px 14px;display:flex;align-items:center;gap:7px;color:var(--warn);font-weight:600;font-size:11px}
 
 /* card head */
@@ -2354,6 +2368,15 @@ function structData(raw) {
   // JSON manda FREQ como inteiro em passos de 10 kHz (9530 = 95,30 MHz).
   const freq = isJson && /^\d{4,5}$/.test(f.FREQ||'') ? (parseInt(f.FREQ)/100).toFixed(2)+' MHz' : (f.FREQ||'');
 
+  // XT-6K: potência de cada módulo de RF (MRF0..MRF8) e eficiência. Só entram
+  // no resultado quando o equipamento manda -- o XT antigo sai idêntico.
+  const modules = [];
+  for (let i = 0; i < 9; i++) {
+    const mm = re(f['MRF'+i], /^RF:\s*([\d.]+)\s*W\s*-\s*Power:\s*([\d.]+)\s*W\s*\|\s*([\d.]+)\s*A/);
+    if (mm) modules.push({ i, rf: parseFloat(mm[0]), pw: parseFloat(mm[1]), a: parseFloat(mm[2]) });
+  }
+  const eficM = re(f.EFIC, /^([\d.]+)/);
+
   return {
     fwd: { w: fm ? parseFloat(fm[0]) : null, tgt: fm ? parseFloat(fm[1]) : (f.TARGET ? parseFloat(f.TARGET) : null) },
     ref: { w: rm ? parseFloat(rm[0]) : null, vswr: rm ? parseFloat(rm[1]) : null, mm: rm ? parseFloat(rm[2]) : null, rl: rm ? parseFloat(rm[3]) : null },
@@ -2367,7 +2390,9 @@ function structData(raw) {
     mpx: f.MPX||'', mpx2: pi(f.MPX2)||0,
     left: pi(f.LEFT)||0, right: pi(f.RIGHT)||0,
     preset: f.PRESET||'', time: f.TIME||'', uptime: f.UPTIME||'',
-    pll: f.VER||'', psu: f.VER2||''
+    pll: f.VER||'', psu: f.VER2||'',
+    ...(modules.length ? { modules } : {}),
+    ...(eficM ? { efic: parseFloat(eficM[0]) } : {}),
   };
 }
 
@@ -2896,6 +2921,7 @@ function renderCard(stn, st, opts = {}) {
           ${d.time ? `<div class="sts-time">Relógio do dispositivo: <strong style="color:var(--txt)">${esc(d.time)}</strong></div>` : ''}
         </div>
       </div>
+      ${xtModulesHtml(stn, d)}
       <div class="c-foot">
         <div style="display:flex;align-items:center;gap:6px">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -3668,6 +3694,7 @@ async function fetchStn(stn) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const txt = await res.text();
     live[stn.id] = { data: structData(txt), err: null, loading: false, ts: Date.now() };
+    noteXtModules(stn);
   } catch(e) {
     const prev = live[stn.id];
     live[stn.id] = { data: prev?.data||null, err: e.message||'Falha na conexão', loading: false, ts: prev?.ts||null };
@@ -4204,6 +4231,62 @@ function staleHint(st) {
   const age = st.ts ? Math.max(0, Math.round((Date.now() - st.ts) / 1000)) : null;
   const when = st.ts ? new Date(st.ts).toLocaleTimeString('pt-BR') : '';
   return `<div class="stale-bar">${icoWarnTriangle}<span>Sem resposta${age != null ? ` há ${fmtDuration(age)}` : ''} — mostrando a última leitura${when ? ` (${when})` : ''}</span></div>`;
+}
+
+/* ── MÓDULOS DE RF (XT-6K) ──
+   O equipamento manda a potência de cada módulo, mas não diz quantos estão
+   instalados: um slot vazio e um módulo queimado leem igual (0 W). Por isso o
+   app lembra (por rádio, em disco) quais slots já tiveram saída -- slot que
+   já teve e agora está zerado é módulo com problema; slot que nunca teve é
+   só vaga vazia e não aparece. "Esquecer ausentes" cobre o caso de o módulo
+   ter sido retirado de propósito. */
+const XT_MODS_KEY = 'snMon_xtmods_v1';
+const XT_MODULE_MIN_RF_W = 50;     // abaixo disso o módulo conta como sem saída
+const XT_MODULE_WEAK_RATIO = 0.9;  // < 90% da média dos módulos ativos = enfraquecendo
+let xtModsSeen = {}; // { [stnId]: [índices de slots que já tiveram saída] }
+
+function loadXtModsSeen() {
+  try { xtModsSeen = JSON.parse(localStorage.getItem(XT_MODS_KEY)) || {}; } catch(e) { xtModsSeen = {}; }
+}
+function saveXtModsSeen() {
+  try { localStorage.setItem(XT_MODS_KEY, JSON.stringify(xtModsSeen)); } catch(e) {}
+}
+function noteXtModules(stn) {
+  const mods = live[stn.id]?.data?.modules;
+  if (!mods) return;
+  const seen = xtModsSeen[stn.id] || (xtModsSeen[stn.id] = []);
+  let changed = false;
+  for (const m of mods) if (m.rf >= XT_MODULE_MIN_RF_W && !seen.includes(m.i)) { seen.push(m.i); changed = true; }
+  if (changed) saveXtModsSeen();
+}
+function forgetXtModules(stnId) {
+  const mods = live[stnId]?.data?.modules || [];
+  xtModsSeen[stnId] = mods.filter(m => m.rf >= XT_MODULE_MIN_RF_W).map(m => m.i);
+  saveXtModsSeen();
+  renderAll();
+}
+
+function xtModulesHtml(stn, d) {
+  if (!d.modules?.length) return '';
+  const seen = xtModsSeen[stn.id] || [];
+  const slots = d.modules.filter(m => m.rf >= XT_MODULE_MIN_RF_W || seen.includes(m.i));
+  if (!slots.length) return '';
+  // RF desligada ou potência zerada de propósito: todos os módulos leem 0 W e
+  // isso não é defeito de módulo, então não pinta de vermelho.
+  const transmitting = !!d.rf && (d.fwd?.w || 0) > 0;
+  const active = slots.filter(m => m.rf >= XT_MODULE_MIN_RF_W);
+  const avg = active.length ? active.reduce((s, m) => s + m.rf, 0) / active.length : 0;
+  let out = 0;
+  const cells = slots.map(m => {
+    const isOut = m.rf < XT_MODULE_MIN_RF_W;
+    let cls = '';
+    if (isOut) { if (transmitting) { cls = 'cr'; out++; } }
+    else cls = (active.length > 1 && m.rf < avg * XT_MODULE_WEAK_RATIO) ? 'wn' : 'ok';
+    return `<div class="mod-cell ${cls}"><span class="mod-n">M${m.i + 1}</span><span class="mod-v">${Math.round(m.rf)} W</span><span class="mod-a">${n(m.a)} A</span></div>`;
+  }).join('');
+  const meta = [`${active.length}/${slots.length} ativos`, d.efic != null ? `eficiência ${d.efic.toFixed(1)}%` : ''].filter(Boolean).join(' · ');
+  const forget = out ? `<button type="button" class="mod-forget" data-stn="${stn.id}" title="Esquece os slots zerados (use se o módulo foi retirado de propósito)">esquecer ausentes</button>` : '';
+  return `<div class="mod-sec"><div class="sec-lbl">Módulos RF <span class="mod-meta">${meta}</span>${forget}</div><div class="mod-grid">${cells}</div></div>`;
 }
 
 function renderStreamSection(stn, ss) {
@@ -6428,6 +6511,7 @@ async function init() {
   loadTxMetricHistory();
   loadGenMetricHistory();
   loadStnUptimeHistory();
+  loadXtModsSeen();
   loadGroupLayout();
   loadGroupDensity();
   loadPanelsHidden();
@@ -6448,6 +6532,8 @@ async function init() {
   }
 
   document.getElementById('stnGrid').addEventListener('click', e => {
+    const forgetBtn = e.target.closest('.mod-forget');
+    if (forgetBtn) { forgetXtModules(forgetBtn.dataset.stn); return; }
     const genBar = e.target.closest('.sec-bar-gen');
     if (genBar) {
       const chev = genBar.querySelector('[id^="genchev-"]');
