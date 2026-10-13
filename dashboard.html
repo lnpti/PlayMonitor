@@ -3728,13 +3728,19 @@ function evaluateStnConnAlerts(stn) {
     if (gs.fetchFailCount >= 3) st.data = null;
     if (gs.fetchFailCount >= 3 && !gs.active.stnOffline) {
       gs.active.stnOffline = true;
+      markOfflineStart(gs, 'stnOffline');
       addEvent(stn.id, stn.name, '🔴', 'crit', 'stnOffline', `${stnLabel}: TRANSMISSOR INACESSÍVEL`,
         `Sem resposta após 3 tentativas. ${st.err}`);
+    } else if (gs.active.stnOffline) {
+      offlineReminder(gs, 'stnOffline', dur =>
+        addEvent(stn.id, stn.name, '🔴', 'crit', 'stnOffline', `${stnLabel}: TRANSMISSOR AINDA INACESSÍVEL`,
+          `Continua sem resposta${dur ? ' há ' + dur : ''}. ${st.err}`));
     }
   } else {
     gs.fetchFailCount = 0;
     if (gs.active.stnOffline) {
       gs.active.stnOffline = false;
+      clearOfflineMarks(gs, 'stnOffline');
       addEvent(stn.id, stn.name, '🟢', 'ok', 'stnOffline', `${stnLabel}: Transmissor voltou a responder`);
     }
   }
@@ -5749,6 +5755,35 @@ const ALERT_DELAYS = {
 };
 const FUEL_CRIT_REPEAT_MS = 15 * 60 * 1000; // reenvia o alerta crítico de combustível a cada 15min enquanto <15%
 
+// Rádio/gerador que continua fora do ar: o aviso inicial sai uma vez só, e se
+// ninguém viu na hora, nada mais lembrava. Repete a cada 30min enquanto durar.
+// Pega carona nas próprias leituras (cada tentativa falha reavalia o alerta),
+// sem timer próprio -- mesmo esquema do combustível crítico.
+const OFFLINE_REMINDER_MS = 30 * 60 * 1000;
+
+function markOfflineStart(st, key) {
+  const now = Date.now();
+  (st.offlineSince = st.offlineSince || {})[key] = now;
+  (st.lastReminder = st.lastReminder || {})[key] = now;
+}
+function clearOfflineMarks(st, key) {
+  if (st.offlineSince) delete st.offlineSince[key];
+  if (st.lastReminder) delete st.lastReminder[key];
+}
+// Chama send(duração|null) se já passou OFFLINE_REMINDER_MS desde o último
+// aviso desta condição. Alerta restaurado do disco depois de reabrir o app não
+// tem horário de início: só marca o ponto de partida agora, sem avisar na hora
+// (senão cada reabertura mandaria um lembrete de tudo que está fora do ar).
+function offlineReminder(st, key, send) {
+  const now = Date.now();
+  st.lastReminder = st.lastReminder || {};
+  if (!st.lastReminder[key]) { st.lastReminder[key] = now; return; }
+  if (now - st.lastReminder[key] < OFFLINE_REMINDER_MS) return;
+  st.lastReminder[key] = now;
+  const since = st.offlineSince?.[key];
+  send(since ? fmtDuration(Math.round((now - since) / 1000)) : null);
+}
+
 function addEvent(genId, genName, icon, level, condKey, msg, detail) {
   const ts = Date.now();
   const id = `${ts}-${Math.random().toString(36).slice(2,7)}`;
@@ -6178,22 +6213,38 @@ function evaluateGenAlerts(gen, gs) {
 
   // ── DSE855/GERADOR INACESSÍVEL ──
   const viaModbusOnly = !gen.url && gen.modbusHost;
-  if (gs?.err && !gs.data) {
+  const offlineTitle = viaModbusOnly ? 'GERADOR INACESSÍVEL (MODBUS)' : 'DSE855 INACESSÍVEL';
+  if (gs?.err) {
+    // fetchGen/fetchGenModbus mantêm o último dado quando uma tentativa falha
+    // (pra falha isolada não piscar o card). Só que o teste antigo era
+    // `err && !data`: depois da primeira leitura bem-sucedida o dado nunca
+    // mais era nulo, o contador de falhas era zerado a cada tentativa e o
+    // alerta de inacessível NUNCA disparava -- gerador que caía ficava mudo,
+    // com o último estado congelado na tela. Agora conta as falhas seguidas
+    // (3 = alerta) e, passando disso, descarta o dado velho.
     st.fetchFailCount = (st.fetchFailCount||0) + 1;
+    if (st.fetchFailCount >= 3) gs.data = null;
     if (st.fetchFailCount >= 3 && !st.active.dse855Offline) {
       st.active.dse855Offline = true;
-      const title = viaModbusOnly ? 'GERADOR INACESSÍVEL (MODBUS)' : 'DSE855 INACESSÍVEL';
+      markOfflineStart(st, 'dse855Offline');
       const detail = viaModbusOnly ? 'Sem resposta na porta Modbus após 3 tentativas.' : 'realtime.cgi não responde após 3 tentativas.';
-      addEvent(gId, gName, '🚨', 'crit', 'dse855Offline', `${genLabel}: ${title}`, detail);
+      addEvent(gId, gName, '🚨', 'crit', 'dse855Offline', `${genLabel}: ${offlineTitle}`, detail);
+    } else if (st.active.dse855Offline) {
+      offlineReminder(st, 'dse855Offline', dur =>
+        addEvent(gId, gName, '🚨', 'crit', 'dse855Offline',
+          `${genLabel}: ${viaModbusOnly ? 'GERADOR AINDA INACESSÍVEL (MODBUS)' : 'DSE855 AINDA INACESSÍVEL'}`,
+          `Continua sem resposta${dur ? ' há ' + dur : ''}.`));
     }
-    st.prevData = null; updateBell(); renderAlertBanner(); return;
-  }
-  if (st.active.dse855Offline) {
-    st.active.dse855Offline = false;
+    // 1ª e 2ª falha, com dado ainda retido: segue avaliando como antes.
+    if (!gs.data) { st.prevData = null; updateBell(); renderAlertBanner(); return; }
+  } else {
+    if (st.active.dse855Offline) {
+      st.active.dse855Offline = false;
+      clearOfflineMarks(st, 'dse855Offline');
+      addEvent(gId, gName, '🟢', 'ok', 'dse855Offline', `${genLabel}: DSE855 voltou a responder`);
+    }
     st.fetchFailCount = 0;
-    addEvent(gId, gName, '🟢', 'ok', 'dse855Offline', `${genLabel}: DSE855 voltou a responder`);
   }
-  st.fetchFailCount = 0;
 
   const d = gs?.data;
   if (!d) { st.prevData = null; return; }
@@ -6213,15 +6264,21 @@ function evaluateGenAlerts(gen, gs) {
       setPendingAlert(gId, 'moduleLink', ALERT_DELAYS.moduleLink, () => {
         if (liveGen[gId]?.data?.link !== false) return;
         genAlertSt[gId].active.moduleLink = true;
+        markOfflineStart(genAlertSt[gId], 'moduleLink');
         addEvent(gId, gName, '🚨', 'crit', 'moduleLink', `${genLabel}: SEM LIGAÇÃO COM O CONTROLADOR`,
           'Módulo DSE855 acessível, mas sem comunicação com a placa do gerador — dados indisponíveis.');
         updateBell(); renderAlertBanner();
       });
+    else if (st.active.moduleLink)
+      offlineReminder(st, 'moduleLink', dur =>
+        addEvent(gId, gName, '🚨', 'crit', 'moduleLink', `${genLabel}: AINDA SEM LIGAÇÃO COM O CONTROLADOR`,
+          `Continua sem comunicação com a placa do gerador${dur ? ' há ' + dur : ''}.`));
     st.prevData = null; updateBell(); renderAlertBanner(); return;
   }
   clearPendingAlert(gId, 'moduleLink');
   if (st.active.moduleLink) {
     st.active.moduleLink = false;
+    clearOfflineMarks(st, 'moduleLink');
     addEvent(gId, gName, '🟢', 'ok', 'moduleLink', `${genLabel}: Ligação com o controlador restabelecida`);
   }
 
