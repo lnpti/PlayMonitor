@@ -5,8 +5,24 @@ const net = require('net');
 const { autoUpdater } = require('electron-updater');
 const nodemailer = require('nodemailer');
 const snmp = require('net-snmp');
+const recovery = require('./recovery');
 
 let mainWindow = null;
+
+// Uma instância só: com "Iniciar com o Windows", é fácil o app já estar aberto
+// quando alguém clica no atalho -- duas instâncias rodariam dois monitores em
+// paralelo (leituras e notificações em dobro). A segunda só traz a janela da
+// primeira pra frente.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
+recovery.registerIpc(ipcMain);
 
 // ── Alertas por e-mail (SMTP) ──
 // Envio via main process porque SMTP não é HTTP — a tela não consegue fazer
@@ -372,6 +388,7 @@ function createWindow() {
   });
 
   Menu.setApplicationMenu(null);
+  recovery.attachRecovery(mainWindow);
 
   // Limpa só o cache HTTP (nunca localStorage/config) antes de carregar —
   // sem isso, o Chromium às vezes serve uma cópia em cache do dashboard.html
@@ -441,6 +458,7 @@ ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('restart-and-install', () => autoUpdater.quitAndInstall());
 
 app.whenReady().then(() => {
+  if (!gotLock) return;
   createWindow();
 
   autoUpdater.checkForUpdates().catch(() => {});

@@ -20,6 +20,14 @@ contextBridge.exposeInMainWorld('updateAPI', {
   onStatus: (callback) => ipcRenderer.on('update-status', (event, data) => callback(data)),
 });
 
+contextBridge.exposeInMainWorld('startupAPI', {
+  get: () => ipcRenderer.invoke('startup-get'),
+  setLogin: (enabled) => ipcRenderer.invoke('startup-set-login', !!enabled),
+  setRecover: (enabled) => ipcRenderer.invoke('startup-set-recover', !!enabled),
+  consumeRecovery: () => ipcRenderer.invoke('recovery-consume'),
+  heartbeat: () => ipcRenderer.send('app-heartbeat'),
+});
+
 contextBridge.exposeInMainWorld('notifyAPI', {
   sendEmail: (payload) => ipcRenderer.invoke('send-email', payload),
 });

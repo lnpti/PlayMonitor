@@ -125,6 +125,8 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .tgl.on{background:var(--accent)}
 .tgl::after{content:'';position:absolute;width:14px;height:14px;border-radius:7px;background:#fff;top:3px;left:3px;transition:transform .2s}
 .tgl.on::after{transform:translateX(16px)}
+.tgl:disabled{opacity:.4;cursor:not-allowed}
+.startup-opt{display:flex;align-items:flex-start;gap:12px;flex:1 1 280px;min-width:0}
 .g-settings{display:flex;gap:16px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--bdr);margin-top:12px;flex-wrap:wrap}
 .cors-note{font-size:11px;background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--rs);padding:8px 12px;color:var(--warn);line-height:1.6;max-width:480px}
 .cors-note code{background:rgba(255,187,0,.2);padding:1px 4px;border-radius:3px;font-family:monospace}
@@ -886,6 +888,22 @@ body.dragging-group *{cursor:grabbing!important}
             </div>
           </div>
           <button class="tgl" id="streamingToggleBtn" onclick="toggleStreamingGlobally()" title="Desativar streaming em todas as rádios"></button>
+        </div>
+        <div class="grp-cfg startup-card" style="padding:10px 12px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 24px;margin-bottom:10px;flex-shrink:0">
+          <div class="startup-opt">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:600">Iniciar com o Windows</div>
+              <div style="font-size:11px;color:var(--muted)" id="startupLoginHint">Abre o PlayMonitor sozinho quando você entra no Windows (depois de um reinício, por exemplo).</div>
+            </div>
+            <button class="tgl" id="startupLoginBtn" onclick="toggleStartupLogin()" title="Iniciar com o Windows" disabled></button>
+          </div>
+          <div class="startup-opt">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:600">Reabrir a tela se travar</div>
+              <div style="font-size:11px;color:var(--muted)">Se a tela do app cair ou congelar por mais de 3 minutos, ela é recarregada sozinha e o evento fica no histórico. Não reabre o app se você fechá-lo.</div>
+            </div>
+            <button class="tgl" id="startupRecoverBtn" onclick="toggleStartupRecover()" title="Reabrir a tela se travar" disabled></button>
+          </div>
         </div>
         <div style="display:flex;gap:12px;flex:1;min-height:0">
           <nav class="cfg-side-nav" id="cfgSideNav"></nav>
@@ -5763,6 +5781,45 @@ function renderUpdateStatus(data) {
   if (lastEl) lastEl.textContent = 'Última verificação: ' + new Date().toLocaleString('pt-BR');
 }
 
+/* ── Inicialização com o Windows e recuperação da tela ──
+   O estado mora no processo principal (a tela pode ser justamente quem cai),
+   então a tela só pergunta e pede a troca. */
+let startupState = null;
+async function refreshStartupToggles() {
+  const loginBtn = document.getElementById('startupLoginBtn');
+  const recBtn = document.getElementById('startupRecoverBtn');
+  const hint = document.getElementById('startupLoginHint');
+  if (!loginBtn || !recBtn) return;
+  if (!window.startupAPI) { loginBtn.disabled = recBtn.disabled = true; return; }
+  try { startupState = await window.startupAPI.get(); } catch (e) { return; }
+  loginBtn.classList.toggle('on', !!startupState.openAtLogin);
+  loginBtn.disabled = !startupState.packaged;
+  recBtn.classList.toggle('on', !!startupState.autoRecover);
+  recBtn.disabled = false;
+  const base = 'Abre o PlayMonitor sozinho quando você entra no Windows (depois de um reinício, por exemplo).';
+  hint.textContent = !startupState.packaged
+    ? base + ' Disponível só no app instalado.'
+    : startupState.blockedByWindows
+      ? base + ' Está desativado no Windows: Gerenciador de Tarefas › Inicializar — reative lá também.'
+      : base;
+}
+async function toggleStartupLogin() {
+  if (!startupState) return;
+  const res = await window.startupAPI.setLogin(!startupState.openAtLogin);
+  if (!res.success) alert('Não foi possível alterar: ' + res.error);
+  refreshStartupToggles();
+}
+async function toggleStartupRecover() {
+  if (!startupState) return;
+  await window.startupAPI.setRecover(!startupState.autoRecover);
+  refreshStartupToggles();
+}
+const RECOVERY_REASONS = {
+  crashed: 'o processo da tela caiu', oom: 'faltou memória', killed: 'o processo da tela foi encerrado',
+  'abnormal-exit': 'o processo da tela terminou de forma anormal', 'launch-failed': 'a tela não conseguiu iniciar',
+  'integrity-failure': 'falha de integridade', hang: 'a tela ficou sem responder por mais de 3 minutos',
+};
+
 function openCfg() {
   cfg.groups.forEach(gr => { if (cfgGrpCollapsed[gr.id] === undefined) cfgGrpCollapsed[gr.id] = true; });
   // Abre sempre só com o primeiro grupo em foco — lista cheia de grupos vira
@@ -5774,6 +5831,7 @@ function openCfg() {
   renderStnList();
   updateLastBackupInfo();
   openModalEl('cfgModal');
+  refreshStartupToggles();
 }
 function closeCfg() {
   closeModalEl('cfgModal');
@@ -6805,6 +6863,22 @@ async function init() {
     gr.stations.forEach(s => startPoll(s));
     (gr.generators||[]).forEach(gen => startGenPoll(gen));
   });
+
+  // Sinal de vida pro processo principal, só depois de o polling ter começado:
+  // se a tela congelar (ou o init quebrar no meio), os sinais param e ela é
+  // recarregada sozinha -- ver recovery.js.
+  if (window.startupAPI) {
+    window.startupAPI.heartbeat();
+    setInterval(() => window.startupAPI.heartbeat(), 20 * 1000);
+    // Se a tela foi reiniciada por falha, deixa isso no histórico (e avisa por
+    // e-mail/Telegram): sem isso a recuperação seria silenciosa e uma falha
+    // repetida passaria despercebida.
+    window.startupAPI.consumeRecovery().then(note => {
+      if (!note) return;
+      addEvent('app', 'PlayMonitor', '⚠️', 'high', 'appRecovered', 'PlayMonitor: tela reiniciada após falha',
+        `Motivo: ${RECOVERY_REASONS[note.reason] || note.reason}. O monitoramento voltou sozinho; o que estava em alerta é reavaliado nas próximas leituras.`);
+    }).catch(() => {});
+  }
 }
 
 window.addEventListener('error', e => {

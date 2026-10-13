@@ -30,6 +30,7 @@
       "dashboard.html",
       "main.js",
       "preload.js",
+      "recovery.js",
       "package.json",
       "PlayMonitor.png"
     ],
