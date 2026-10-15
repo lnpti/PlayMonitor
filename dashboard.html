@@ -6028,11 +6028,13 @@ function maintenanceActive(id) {
 }
 const isInMaintenance = id => !!maintenanceActive(id);
 
-// Sempre com a data (o prazo pode cruzar a meia-noite ou durar dias). `long` = por extenso, pros avisos.
+// Hoje: só a hora. Outro dia: com a data (o prazo pode cruzar a meia-noite ou durar dias). `long` = por extenso, pros avisos.
 function fmtMaintUntil(ts, long) {
   const d = new Date(ts);
   const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  if (long) return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })} às ${hm}`;
+  const today = d.toDateString() === new Date().toDateString();
+  if (long) return today ? hm : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })} às ${hm}`;
+  if (today) return hm;
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
 }
 
