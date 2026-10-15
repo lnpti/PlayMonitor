@@ -98,9 +98,12 @@ function createMobileServer(deps) {
   function lanUrls() {
     const out = [];
     for (const list of Object.values(os.networkInterfaces())) {
-      for (const i of list || []) if (i.family === 'IPv4' && !i.internal) out.push(`http://${i.address}:${settings.port}`);
+      // 169.254.x.x é endereço "sem rede" (não serve pro celular); VPNs e afins ficam por último.
+      for (const i of list || []) if (i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.')) out.push(i.address);
     }
-    return out;
+    const homeNet = (a) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) && !a.startsWith('26.');
+    out.sort((a, b) => homeNet(b) - homeNet(a));
+    return out.map(a => `http://${a}:${settings.port}`);
   }
   function getState() {
     const p = activePairing();
@@ -309,4 +312,33 @@ function createMobileServer(deps) {
   return { startIfEnabled, setEnabled, setPort, close, getState, newPairingCode, revokeDevice, publish };
 }
 
-module.exports = { createMobileServer };
+// Celular -> processo principal -> tela do desktop -> resposta. É a tela quem
+// executa o comando (é ela que guarda o estado de manutenção e dos alertas).
+function makeCommandBridge(ipcMain, getWindow) {
+  let seq = 0;
+  return (cmd, dev) => new Promise((resolve) => {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return resolve({ success: false, error: 'a tela do desktop não está aberta' });
+    const reqId = ++seq;
+    const onResult = (event, id, result) => {
+      if (id !== reqId) return;
+      ipcMain.removeListener('mobile-command-result', onResult);
+      resolve(result);
+    };
+    ipcMain.on('mobile-command-result', onResult);
+    setTimeout(() => ipcMain.removeListener('mobile-command-result', onResult), 15000); // não deixa ouvinte preso se a tela nunca responder
+    win.webContents.send('mobile-command', { reqId, ...cmd, from: dev && dev.name });
+  });
+}
+
+// Handlers que a tela de Configurações (e a publicação do retrato) usam.
+function registerMobileIpc(ipcMain, controller) {
+  ipcMain.handle('mobile-get-state', () => controller.getState());
+  ipcMain.handle('mobile-set-enabled', (e, on) => controller.setEnabled(!!on));
+  ipcMain.handle('mobile-set-port', (e, n) => controller.setPort(n));
+  ipcMain.handle('mobile-new-code', () => controller.newPairingCode());
+  ipcMain.handle('mobile-revoke', (e, id) => controller.revokeDevice(String(id)));
+  ipcMain.on('mobile-publish', (e, snap) => { if (snap && typeof snap === 'object') controller.publish(snap); });
+}
+
+module.exports = { createMobileServer, makeCommandBridge, registerMobileIpc };

@@ -6,6 +6,7 @@ const { autoUpdater } = require('electron-updater');
 const nodemailer = require('nodemailer');
 const snmp = require('net-snmp');
 const recovery = require('./recovery');
+const { createMobileServer, makeCommandBridge, registerMobileIpc } = require('./mobile-server');
 
 let mainWindow = null;
 
@@ -23,6 +24,16 @@ app.on('second-instance', () => {
 });
 
 recovery.registerIpc(ipcMain);
+
+// Acesso pelo celular (desligado até a pessoa ligar em Configurações > Celular)
+const mobile = createMobileServer({
+  dataDir: app.getPath('userData'),
+  staticDir: path.join(__dirname, 'mobile'),
+  getVersion: () => app.getVersion(),
+  sendCommand: makeCommandBridge(ipcMain, () => mainWindow),
+  log: (msg) => console.log('[mobile]', msg),
+});
+registerMobileIpc(ipcMain, mobile);
 
 // ── Alertas por e-mail (SMTP) ──
 // Envio via main process porque SMTP não é HTTP — a tela não consegue fazer
@@ -460,6 +471,7 @@ ipcMain.handle('restart-and-install', () => autoUpdater.quitAndInstall());
 app.whenReady().then(() => {
   if (!gotLock) return;
   createWindow();
+  mobile.startIfEnabled().then(r => { if (!r.success) console.error('[mobile] não iniciou:', r.error); });
 
   autoUpdater.checkForUpdates().catch(() => {});
   setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 60 * 60 * 1000);
@@ -480,6 +492,7 @@ app.whenReady().then(() => {
 });
 
 app.on('will-quit', () => {
+  mobile.close();
   globalShortcut.unregisterAll();
 });
 

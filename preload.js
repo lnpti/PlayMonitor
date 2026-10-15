@@ -28,6 +28,17 @@ contextBridge.exposeInMainWorld('startupAPI', {
   heartbeat: () => ipcRenderer.send('app-heartbeat'),
 });
 
+contextBridge.exposeInMainWorld('mobileAPI', {
+  getState: () => ipcRenderer.invoke('mobile-get-state'),
+  setEnabled: (on) => ipcRenderer.invoke('mobile-set-enabled', !!on),
+  setPort: (n) => ipcRenderer.invoke('mobile-set-port', n),
+  newCode: () => ipcRenderer.invoke('mobile-new-code'),
+  revoke: (id) => ipcRenderer.invoke('mobile-revoke', id),
+  publish: (snap) => ipcRenderer.send('mobile-publish', snap),
+  onCommand: (cb) => ipcRenderer.on('mobile-command', (event, cmd) => cb(cmd)),
+  commandResult: (reqId, result) => ipcRenderer.send('mobile-command-result', reqId, result),
+});
+
 contextBridge.exposeInMainWorld('notifyAPI', {
   sendEmail: (payload) => ipcRenderer.invoke('send-email', payload),
 });

@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PlayMonitor</title>
+<meta name="theme-color" content="#0B1622">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PlayMonitor">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+:root{
+  --bg:#ECF1F8;--surf:#FFF;--surf2:#F5F8FC;--bdr:#C4D4E4;--bdr2:#94B0C8;
+  --txt:#142236;--muted:#54708C;--accent:#0077B8;--accent-dim:rgba(0,119,184,.09);--on-accent:#fff;
+  --good:#0A8A4C;--good-bg:rgba(10,138,76,.10);
+  --warn:#96650A;--warn-bg:rgba(150,101,10,.11);
+  --crit:#C22147;--crit-bg:rgba(194,33,71,.10);
+  --shadow:0 1px 2px rgba(20,34,58,.06),0 8px 20px -12px rgba(20,34,58,.16);
+  --sheet-shade:rgba(10,20,34,.45);
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#050A12;--surf:#0B1622;--surf2:#101D2C;--bdr:#1C3049;--bdr2:#2A4A6A;
+  --txt:#C7D9EE;--muted:#7F9AB7;--accent:#2FC4FF;--accent-dim:rgba(47,196,255,.12);--on-accent:#03121D;
+  --good:#22D68A;--good-bg:rgba(34,214,138,.12);
+  --warn:#FFBF3F;--warn-bg:rgba(255,191,63,.13);
+  --crit:#FF5577;--crit-bg:rgba(255,85,119,.14);
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 28px -14px rgba(0,0,0,.6);
+  --sheet-shade:rgba(0,0,0,.6);
+}}
+:root[data-theme="dark"]{
+  --bg:#050A12;--surf:#0B1622;--surf2:#101D2C;--bdr:#1C3049;--bdr2:#2A4A6A;
+  --txt:#C7D9EE;--muted:#7F9AB7;--accent:#2FC4FF;--accent-dim:rgba(47,196,255,.12);--on-accent:#03121D;
+  --good:#22D68A;--good-bg:rgba(34,214,138,.12);
+  --warn:#FFBF3F;--warn-bg:rgba(255,191,63,.13);
+  --crit:#FF5577;--crit-bg:rgba(255,85,119,.14);
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 28px -14px rgba(0,0,0,.6);
+  --sheet-shade:rgba(0,0,0,.6);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt)}
+body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;line-height:1.45;min-height:100vh;min-height:100dvh;
+  padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+button{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+/* ── pareamento ── */
+.pair{max-width:420px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 16px 28px;display:flex;flex-direction:column;gap:18px}
+.pair-brand{display:flex;align-items:center;gap:12px;margin-top:8vh}
+.pair-brand img{width:44px;height:44px}
+.pair-brand b{font-size:22px;letter-spacing:-.01em}
+.pair h1{font-size:19px;margin:0 0 4px}
+.pair p{margin:0;color:var(--muted);font-size:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.field input{height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--bdr2);background:var(--surf);color:var(--txt);font-size:17px;width:100%}
+.field input.code{font-family:ui-monospace,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;text-align:center}
+.field input:focus-visible,.btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.icon-btn:focus-visible,.sel-row:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{height:50px;border-radius:12px;border:1px solid var(--bdr2);background:var(--surf);font-weight:700;font-size:15px;padding:0 18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{color:var(--crit);border-color:var(--crit)}
+.btn:disabled{opacity:.5}
+.msg-err{color:var(--crit);font-size:14px;min-height:20px}
+.tip{font-size:13px;color:var(--muted);line-height:1.55;background:var(--surf);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px}
+
+/* ── app ── */
+.app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.top{position:sticky;top:0;z-index:5;background:var(--surf);border-bottom:1px solid var(--bdr);padding:max(10px,env(safe-area-inset-top)) 16px 10px}
+.top-row{display:flex;align-items:center;gap:10px}
+.top-row img{width:26px;height:26px}
+.top-row b{font-size:17px;letter-spacing:-.01em;flex:1}
+.conn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:var(--surf2);border:1px solid var(--bdr);color:var(--muted);white-space:nowrap}
+.conn i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.conn.live{color:var(--good)}.conn.live i{background:var(--good)}
+.conn.stale{color:var(--warn);background:var(--warn-bg);border-color:transparent}.conn.stale i{background:var(--warn)}
+.conn.down{color:var(--crit);background:var(--crit-bg);border-color:transparent}.conn.down i{background:var(--crit)}
+.net-note{margin:10px 0 0;padding:9px 12px;border-radius:10px;font-size:13px;font-weight:600;background:var(--warn-bg);color:var(--warn)}
+.net-note.down{background:var(--crit-bg);color:var(--crit)}
+.chips{display:flex;gap:8px;margin-top:10px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}
+.chip{flex:0 0 auto;display:flex;flex-direction:column;min-width:74px;padding:7px 11px;border-radius:12px;background:var(--surf2);border:1px solid var(--bdr);cursor:default;text-align:left}
+.chip small{font-size:11px;color:var(--muted);font-weight:600}
+.chip b{font-size:18px;line-height:1.15}
+.chip.bad b{color:var(--crit)}.chip.good b{color:var(--good)}
+main{flex:1;padding:14px 16px calc(84px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;transition:opacity .2s}
+main.dim{opacity:.55}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tools .count{font-size:13px;color:var(--muted)}
+.toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;background:none;border:none;cursor:pointer;font-weight:600;font-size:14px}
+.toggle .sw{width:40px;height:24px;border-radius:12px;background:var(--bdr2);position:relative;transition:background .15s}
+.toggle .sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.toggle[aria-pressed="true"] .sw{background:var(--accent)}
+.toggle[aria-pressed="true"] .sw::after{transform:translateX(16px)}
+
+.alert-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;border:none;background:var(--crit-bg);color:var(--crit);font-weight:700;cursor:pointer}
+.alert-link span{flex:1}
+
+.grp{background:var(--surf);border:1px solid var(--bdr);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.grp-head{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 14px;min-height:54px}
+.grp-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:none;text-align:left;cursor:pointer;min-height:48px;padding:0}
+.grp-toggle .nm{font-weight:800;font-size:16px;letter-spacing:-.005em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp-toggle .sub{font-size:12px;color:var(--muted);font-weight:500}
+.grp-toggle svg.chev{flex:0 0 auto;transition:transform .15s;color:var(--muted)}
+.grp.closed .chev{transform:rotate(-90deg)}
+.grp.closed .grp-body{display:none}
+.grp-body{border-top:1px solid var(--bdr)}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:none;background:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);flex:0 0 auto}
+.icon-btn.on{color:var(--warn);background:var(--warn-bg)}
+
+.item{padding:12px 14px;border-bottom:1px solid var(--bdr);display:flex;flex-direction:column;gap:9px}
+.item:last-child{border-bottom:none}
+.item-head{display:flex;align-items:center;gap:8px}
+.item-head .nm{flex:1;min-width:0;font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind{font-size:10.5px;font-weight:800;letter-spacing:.06em;color:var(--muted);border:1px solid var(--bdr2);border-radius:6px;padding:1px 5px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--surf2);color:var(--muted);white-space:nowrap}
+.pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{background:var(--good-bg);color:var(--good)}
+.pill.bad{background:var(--crit-bg);color:var(--crit)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.maint{background:var(--warn-bg);color:var(--warn)}
+.pill.maint::before{display:none}
+.pill.maint svg{flex:0 0 auto}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}
+.m{background:var(--surf2);border:1px solid var(--bdr);border-radius:10px;padding:7px 10px}
+.m small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.m b{font-size:17px}
+.m b span{font-size:12px;font-weight:600;color:var(--muted);margin-left:2px}
+.m.bad b{color:var(--crit)}.m.warn b{color:var(--warn)}
+.line{font-size:13px;color:var(--muted)}
+.line b{color:var(--txt);font-weight:700}
+.fault{font-size:13.5px;font-weight:700;color:var(--crit);background:var(--crit-bg);border-radius:10px;padding:8px 10px}
+.stale-note{font-size:12px;color:var(--warn);font-weight:600}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px}
+.mod{border-radius:6px;background:var(--good-bg);color:var(--good);text-align:center;font-size:10.5px;font-weight:700;padding:3px 0;line-height:1.25}
+.mod.wn{background:var(--warn-bg);color:var(--warn)}
+.mod.cr{background:var(--crit-bg);color:var(--crit)}
+.mod small{display:block;font-size:9px;font-weight:600;opacity:.8}
+.gens{display:flex;flex-direction:column;gap:8px;margin-top:2px}
+.gen{display:flex;flex-direction:column;gap:6px;background:var(--surf2);border:1px solid var(--bdr);border-radius:12px;padding:9px 10px}
+.gen-head{display:flex;align-items:center;gap:8px}
+.gen-head .nm{flex:1;min-width:0;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gen .icon-btn{width:40px;height:40px;margin:-4px -4px -4px 0}
+.alarm{font-size:12.5px;color:var(--crit);font-weight:600}
+.empty{padding:36px 16px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--txt);font-size:16px;margin-bottom:4px}
+
+.card{background:var(--surf);border:1px solid var(--bdr);border-radius:16px;box-shadow:var(--shadow);padding:13px 14px;display:flex;flex-direction:column;gap:6px}
+.card .t{display:flex;align-items:center;gap:8px}
+.card .t b{flex:1;font-size:15px}
+.card .d{font-size:13.5px;color:var(--muted)}
+.card .w{font-size:12px;color:var(--muted)}
+.lvl{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-radius:6px;padding:2px 7px}
+.lvl.crit{background:var(--crit-bg);color:var(--crit)}
+.lvl.high{background:var(--warn-bg);color:var(--warn)}
+.lvl.info{background:var(--accent-dim);color:var(--accent)}
+.sect{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 2px -6px}
+.ev{display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid var(--bdr)}
+.ev:last-child{border-bottom:none}
+.ev .ic{flex:0 0 24px;text-align:center;font-size:16px;line-height:1.3}
+.ev .b{flex:1;min-width:0}
+.ev .b b{display:block;font-size:14px;font-weight:700}
+.ev .b span{display:block;font-size:13px;color:var(--muted)}
+.ev time{flex:0 0 auto;font-size:12px;color:var(--muted);padding-top:2px}
+.ev .tag{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:1px 6px}
+.list{background:var(--surf);border:1px solid var(--bdr);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--bdr);font-size:14px}
+.kv:last-child{border-bottom:none}
+.kv span:first-child{color:var(--muted)}
+
+/* ── abas e folha ── */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surf);border-top:1px solid var(--bdr);padding-bottom:env(safe-area-inset-bottom)}
+.tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;background:none;border:none;color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer}
+.tab[aria-selected="true"]{color:var(--accent)}
+.tab .bdg{position:absolute;top:6px;left:calc(50% + 8px);min-width:18px;height:18px;border-radius:9px;background:var(--crit);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.shade{position:fixed;inset:0;z-index:10;background:var(--sheet-shade)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:11;background:var(--surf);border-radius:20px 20px 0 0;border:1px solid var(--bdr);border-bottom:none;padding:8px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;max-width:560px;margin:0 auto}
+.sheet:focus{outline:none}
+.sheet .grab{width:38px;height:4px;border-radius:2px;background:var(--bdr2);margin:4px auto 12px}
+.sheet h2{font-size:17px;margin:0 0 4px}
+.sheet p{margin:0 0 12px;color:var(--muted);font-size:14px}
+.sheet .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.sheet .btn{width:100%}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:20;margin:0 auto;max-width:420px;background:var(--txt);color:var(--bg);font-weight:600;font-size:14px;padding:12px 16px;border-radius:12px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast.err{background:var(--crit);color:#fff}
+@media(min-width:760px){
+  main,.top-in{max-width:760px;margin-left:auto;margin-right:auto;width:100%}
+  .top{padding-left:calc((100vw - 760px)/2 + 16px);padding-right:calc((100vw - 760px)/2 + 16px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="pairView" class="pair" hidden>
+  <div class="pair-brand"><img src="/icon-192.png" alt=""><b>PlayMonitor</b></div>
+  <div>
+    <h1>Conectar ao desktop</h1>
+    <p>No PlayMonitor do computador, abra <b>Configurações → Celular</b>, ligue o acesso e toque em <b>Gerar código de pareamento</b>.</p>
+  </div>
+  <form id="pairForm" class="pair" style="padding:0;margin:0;gap:14px" autocomplete="off">
+    <div class="field"><label for="devName">Nome deste aparelho</label><input id="devName" maxlength="40" placeholder="Ex.: Celular da manutenção"></div>
+    <div class="field"><label for="pairCode">Código</label><input id="pairCode" class="code" maxlength="9" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-EFGH" required></div>
+    <div id="pairErr" class="msg-err" role="alert"></div>
+    <button id="pairBtn" class="btn primary" type="submit">Parear</button>
+  </form>
+  <div class="tip">O código vale por 5 minutos e só para um aparelho. Depois de pareado, este celular fica lembrado — você pode removê-lo a qualquer momento no desktop.</div>
+</section>
+
+<div id="appView" class="app" hidden>
+  <header class="top">
+    <div class="top-in">
+      <div class="top-row"><img src="/icon-192.png" alt=""><b>PlayMonitor</b><span id="conn" class="conn"><i></i><span id="connTxt">Conectando…</span></span></div>
+      <div id="netNote" class="net-note" hidden></div>
+      <div id="chips" class="chips" aria-label="Resumo"></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button class="tab" role="tab" data-tab="panel" aria-selected="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Painel</button>
+    <button class="tab" role="tab" data-tab="alerts" aria-selected="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>Alertas<span id="alertBadge" class="bdg" hidden></span></button>
+    <button class="tab" role="tab" data-tab="events" aria-selected="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>Histórico</button>
+    <button class="tab" role="tab" data-tab="more" aria-selected="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>Mais</button>
+  </nav>
+</div>
+
+<div id="overlay"></div>
+<div id="toastHost"></div>
+
+<script>
+(() => {
+'use strict';
+const TOKEN_KEY = 'pm_token';
+const POLL_MS = 3000;
+const STALE_MS = 15000;       // sem retrato novo do desktop por tanto tempo = desktop parado
+const DOWN_AFTER = 3;         // falhas seguidas de rede até dizer "sem conexão"
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+let token = store.get(TOKEN_KEY);
+let snap = null;               // último retrato recebido
+let etag = '';
+let lastFreshAt = 0;           // quando (relógio do celular) o desktop publicou algo novo
+let netFails = 0;
+let tab = 'panel';
+let onlyProblems = store.get('pm_only_problems') === '1';
+let closedGroups = new Set(JSON.parse(store.get('pm_closed_groups') || '[]'));
+let me = { name: '', version: '' };
+let timer = null;
+let inflight = false;
+let lastHtml = '';
+
+/* ── formatação ── */
+const nf1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const nf2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (v, f = nf1) => (v == null || Number.isNaN(v) ? '—' : f.format(v));
+function ago(ts) {
+  if (!ts) return '—';
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 10) return 'agora';
+  if (s < 60) return `há ${s} s`;
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  return `há ${Math.round(s / 86400)} d`;
+}
+function hm(ts) { return new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+function until(ts) {
+  const d = new Date(ts), now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (d.toDateString() === now.toDateString()) return `hoje às ${hm(ts)}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `amanhã às ${hm(ts)}`;
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hm(ts)}`;
+}
+function evTime(ts) {
+  const d = new Date(ts);
+  return d.toDateString() === new Date().toDateString() ? hm(ts) : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm(ts)}`;
+}
+
+const ico = {
+  wrench: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  wrenchSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  chev: '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+  bell: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+};
+
+/* ── rede ── */
+async function api(path, opts = {}) {
+  const headers = { Authorization: 'Bearer ' + token, ...(opts.headers || {}) };
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  return fetch(path, { ...opts, headers, cache: 'no-store' });
+}
+
+async function poll() {
+  if (!token || inflight || document.hidden) return;
+  inflight = true;
+  try {
+    const r = await api('/api/snapshot', { headers: etag ? { 'If-None-Match': etag } : {} });
+    if (r.status === 401) return unpaired('Este aparelho foi removido no desktop. Pareie de novo para continuar.');
+    netFails = 0;
+    if (r.status === 304) { /* nada novo: o desktop ainda não publicou outro retrato */ }
+    else if (r.ok) {
+      const j = await r.json();
+      etag = r.headers.get('ETag') || '';
+      if (j.snapshot) {
+        snap = j.snapshot;
+        lastFreshAt = Date.now() - Math.max(0, (j.serverTime || 0) - (j.snapshotAt || 0));
+      }
+    } else netFails++;
+  } catch (e) { netFails++; }
+  finally { inflight = false; }
+  render();
+}
+function schedule() { clearInterval(timer); timer = setInterval(poll, POLL_MS); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { poll(); } });
+
+function connState() {
+  if (netFails >= DOWN_AFTER) return { cls: 'down', txt: 'Sem conexão', note: 'Sem conexão com o desktop. O que aparece abaixo é o último dado recebido' + (lastFreshAt ? ` (${ago(lastFreshAt)})` : '') + '.', dim: true, down: true };
+  if (!snap) return { cls: '', txt: 'Conectando…', note: '', dim: false };
+  if (Date.now() - lastFreshAt > STALE_MS) return { cls: 'stale', txt: 'Desktop parado', note: `O desktop não atualiza há ${ago(lastFreshAt).replace('há ', '')}. Pode estar fechado, travado ou sem rede. Os dados abaixo são antigos.`, dim: true };
+  return { cls: 'live', txt: 'Ao vivo', note: '', dim: false };
+}
+
+/* ── pareamento ── */
+function showPair(msg) {
+  $('appView').hidden = true; $('pairView').hidden = false;
+  $('pairErr').textContent = msg || '';
+  clearInterval(timer);
+  if (!$('devName').value) $('devName').value = store.get('pm_devname') || guessName();
+}
+function guessName() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  const m = /Android[^;]*;\s*([^;)]+)/.exec(ua);
+  return m ? m[1].trim().slice(0, 30) : 'Celular';
+}
+function unpaired(msg) {
+  token = null; snap = null; etag = ''; netFails = 0; store.del(TOKEN_KEY);
+  showPair(msg);
+}
+$('pairCode').addEventListener('input', (e) => {
+  const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  e.target.value = raw.length > 4 ? raw.slice(0, 4) + '-' + raw.slice(4) : raw;
+});
+$('pairForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('pairBtn'); btn.disabled = true; $('pairErr').textContent = '';
+  try {
+    const name = $('devName').value.trim() || guessName();
+    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('pairCode').value, name }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('pairErr').textContent = j.error || 'Não foi possível parear.'; return; }
+    token = j.token; store.set(TOKEN_KEY, token); store.set('pm_devname', name);
+    $('pairCode').value = '';
+    start();
+  } catch (err) { $('pairErr').textContent = 'Sem conexão com o desktop. Confira se o celular está na mesma rede Wi-Fi.'; }
+  finally { btn.disabled = false; }
+});
+
+async function start() {
+  $('pairView').hidden = true; $('appView').hidden = false;
+  render();
+  try { const r = await api('/api/me'); if (r.ok) me = await r.json(); else if (r.status === 401) return unpaired('Este aparelho foi removido no desktop.'); } catch (e) {}
+  await poll();
+  schedule();
+}
+
+/* ── comandos ── */
+function toast(text, isErr) {
+  const host = $('toastHost');
+  host.innerHTML = `<div class="toast${isErr ? ' err' : ''}" role="status">${esc(text)}</div>`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { host.innerHTML = ''; }, 3500);
+}
+async function sendCommand(body, okMsg) {
+  closeSheet();
+  try {
+    const r = await api('/api/command', { method: 'POST', body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) return unpaired('Este aparelho foi removido no desktop.');
+    if (!r.ok) return toast(j.error || 'O desktop recusou o comando.', true);
+    toast(okMsg);
+    etag = ''; poll();
+  } catch (e) { toast('Sem conexão com o desktop. Nada foi alterado.', true); }
+}
+
+const DURATIONS = [[1, '1 hora'], [4, '4 horas'], [8, '8 horas'], [24, '24 horas'], [168, '7 dias']];
+function openMaint(id, name, maint) {
+  const own = maint && !maint.from;
+  const covered = maint && maint.from;
+  const opts = DURATIONS.map(([h, l]) => `<button class="btn" data-h="${h}">${own ? 'Estender: ' : ''}${l}</button>`).join('');
+  $('overlay').innerHTML = `<div class="shade" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Modo manutenção" tabindex="-1">
+      <div class="grab"></div>
+      <h2>Manutenção: ${esc(name)}</h2>
+      <p>${own ? `Em manutenção até ${esc(until(maint.until))}. ` : covered ? `Já coberto pela manutenção de ${esc(maint.from)} (até ${esc(until(maint.until))}). ` : ''}Pausa os alertas e os avisos por e-mail/Telegram deste item e de tudo que está dentro dele. Ao terminar, o que continuar com problema é avisado de novo.</p>
+      <div class="opts">${opts}</div>
+      ${own ? '<button class="btn danger" data-end>Encerrar manutenção agora</button>' : ''}
+      <button class="btn" data-close style="margin-top:10px">Cancelar</button>
+    </div>`;
+  const ov = $('overlay');
+  ov.onclick = (e) => {
+    if (e.target.closest('[data-close]')) return closeSheet();
+    const hb = e.target.closest('[data-h]');
+    if (hb) return sendCommand({ type: 'maint-start', id, hours: Number(hb.dataset.h) }, 'Manutenção iniciada.');
+    if (e.target.closest('[data-end]')) return sendCommand({ type: 'maint-end', id }, 'Manutenção encerrada.');
+  };
+  ov.querySelector('.sheet').focus();
+}
+function closeSheet() { $('overlay').innerHTML = ''; $('overlay').onclick = null; }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+/* ── desenho ── */
+function maintPill(m) {
+  if (!m) return '';
+  return `<span class="pill maint">${ico.wrenchSm} ${m.from ? 'Coberto: ' : 'Manutenção · '}até ${esc(hm(m.until))}</span>`;
+}
+function wrenchBtn(id, name, m) {
+  return `<button class="icon-btn${m && !m.from ? ' on' : ''}" data-maint="${esc(id)}" aria-label="Modo manutenção de ${esc(name)}">${ico.wrench}</button>`;
+}
+
+const GEN_STATE = {
+  running: ['ok', 'Funcionando'], stopped: ['', 'Parado'], fault: ['bad', 'Falha'],
+  nolink: ['bad', 'Sem ligação'], offline: ['bad', 'Inacessível'], loading: ['', 'Conectando'],
+};
+function genHtml(g) {
+  const [cls, label] = GEN_STATE[g.state] || ['', g.state];
+  const bits = [];
+  if (g.mode) bits.push(`Modo <b>${esc(g.mode)}</b>`);
+  if (g.fuel != null) bits.push(`Combustível <b class="num">${fmt(g.fuel, new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }))}%</b>`);
+  if (g.batt != null) bits.push(`Bateria <b class="num">${fmt(g.batt)} V</b>`);
+  if (g.rpm) bits.push(`<b class="num">${fmt(g.rpm, new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }))}</b> rpm`);
+  return `<div class="gen">
+    <div class="gen-head"><span class="nm">${esc(g.name)}</span><span class="pill ${cls}">${esc(label)}</span>${wrenchBtn(g.id, g.name, g.maint)}</div>
+    ${g.maint ? `<div>${maintPill(g.maint)}</div>` : ''}
+    ${bits.length ? `<div class="line">${bits.join(' · ')}</div>` : ''}
+    ${(g.alarms || []).map((a) => `<div class="alarm">⚠ ${esc(a)}</div>`).join('')}
+  </div>`;
+}
+
+function stationState(s) {
+  if (s.kind === 'Stream') {
+    if (!s.stream || s.stream.loading) return ['', 'Conectando'];
+    return s.stream.online ? ['ok', 'No ar'] : ['bad', 'Fora do ar'];
+  }
+  if (!s.reachable) return s.status === 'loading' ? ['', 'Conectando'] : ['bad', 'Sem comunicação'];
+  if (s.fault) return ['bad', 'Falha'];
+  if (s.status === 'err') return ['bad', 'Falha no gerador'];
+  return s.rf ? ['ok', 'No ar'] : ['warn', 'RF desligada'];
+}
+function metric(label, value, unit, cls) {
+  return `<div class="m ${cls || ''}"><small>${esc(label)}</small><b class="num">${value}${unit ? `<span>${esc(unit)}</span>` : ''}</b></div>`;
+}
+function stationHtml(s) {
+  const [cls, label] = stationState(s);
+  const m = [];
+  if (s.reachable) {
+    if (s.powerKw != null) m.push(metric('Potência', fmt(s.powerKw, nf2), 'kW', s.powerPct != null && (s.powerPct < 75 || s.powerPct > 115) ? 'bad' : s.powerPct != null && (s.powerPct < 90 || s.powerPct > 107) ? 'warn' : ''));
+    else if (s.powerPct != null) m.push(metric('Potência', fmt(s.powerPct, new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 })), '%'));
+    if (s.vswr != null) m.push(metric('VSWR', fmt(s.vswr, nf2), '', s.vswr > 2 ? 'bad' : s.vswr > 1.5 ? 'warn' : ''));
+    if (s.tempC != null) m.push(metric('Temperatura', fmt(s.tempC), '°C', s.tempC > 65 ? 'bad' : s.tempC > 50 ? 'warn' : ''));
+    if (s.blades) m.push(metric('Módulos', `${s.blades.active}/${s.blades.total}`, ''));
+  }
+  const freq = s.freq ? `<b>${esc(s.freq)}</b>` : '';
+  let mods = '';
+  if (s.modules && s.modules.cells.length) {
+    const c = s.modules;
+    mods = `<div class="line">Módulos de RF: <b>${c.active}/${c.total}</b> ativos${c.efic != null ? ` · eficiência <b class="num">${fmt(c.efic)}%</b>` : ''}</div>
+      <div class="mods">${c.cells.map((x) => `<div class="mod ${esc(x.s)}">M${x.n}<small class="num">${x.w} W</small></div>`).join('')}</div>`;
+  }
+  let stream = '';
+  if (s.stream && !s.stream.loading) {
+    stream = s.stream.online
+      ? `<div class="line">Streaming: <b class="num">${s.stream.listeners}</b> ouvintes${s.stream.peak != null ? ` · pico hoje <b class="num">${s.stream.peak}</b>` : ''}</div>`
+      : '<div class="line" style="color:var(--crit);font-weight:700">Streaming fora do ar</div>';
+  }
+  return `<div class="item">
+    <div class="item-head"><span class="nm">${esc(s.name)}</span><span class="kind">${esc(s.kind)}</span>${wrenchBtn(s.id, s.name, s.maint)}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill ${cls}">${esc(label)}</span>${freq ? `<span class="line">${freq}</span>` : ''}${maintPill(s.maint)}</div>
+    ${s.fault ? `<div class="fault">${esc(s.fault)}</div>` : ''}
+    ${s.stale ? `<div class="stale-note">Sem resposta do equipamento — mostrando a última leitura (${esc(ago(s.updatedAt))}).</div>` : ''}
+    ${m.length ? `<div class="metrics">${m.join('')}</div>` : ''}
+    ${mods}${stream}
+    ${s.generators && s.generators.length ? `<div class="gens">${s.generators.map(genHtml).join('')}</div>` : ''}
+  </div>`;
+}
+
+const stationOk = (s) => { const [c] = stationState(s); return c !== 'bad' && !(s.generators || []).some((g) => g.state === 'fault' || g.state === 'nolink' || g.state === 'offline'); };
+const genOk = (g) => !(g.state === 'fault' || g.state === 'nolink' || g.state === 'offline');
+
+function renderChips() {
+  const s = snap && snap.summary;
+  if (!s) { $('chips').innerHTML = ''; return; }
+  const chip = (l, v, c) => `<div class="chip ${c || ''}"><small>${l}</small><b class="num">${v}</b></div>`;
+  $('chips').innerHTML = chip('Online', s.online, 'good') + chip('Offline', s.offline, s.offline ? 'bad' : '') + chip('Falhas', s.faults, s.faults ? 'bad' : '')
+    + (s.gensTotal ? chip('Geradores', `${s.gensRunning}/${s.gensTotal}`) : '') + (s.streamsTotal ? chip('Streams', `${s.streamsOnline}/${s.streamsTotal}`, s.streamsOnline < s.streamsTotal ? 'bad' : '') : '');
+}
+
+function renderPanel() {
+  if (!snap) return '<div class="empty"><b>Carregando…</b>Aguardando o primeiro retrato do desktop.</div>';
+  const alerts = snap.alerts || [];
+  let out = '';
+  if (alerts.length) out += `<button class="alert-link" data-go="alerts">${ico.bell}<span>${alerts.length} alerta${alerts.length > 1 ? 's' : ''} ativo${alerts.length > 1 ? 's' : ''}</span>Ver</button>`;
+  const groups = snap.groups || [];
+  if (!groups.length) return out + '<div class="empty"><b>Nada para mostrar</b>O desktop ainda não tem rádios ou geradores configurados.</div>';
+  out += `<div class="tools"><span class="count">${groups.length} grupo${groups.length > 1 ? 's' : ''}</span>
+    <button class="toggle" data-toggle-problems aria-pressed="${onlyProblems}"><span>Só com problema</span><span class="sw"></span></button></div>`;
+  let shown = 0;
+  for (const g of groups) {
+    const stns = onlyProblems ? g.stations.filter((s) => !stationOk(s)) : g.stations;
+    const gens = onlyProblems ? g.generators.filter((x) => !genOk(x)) : g.generators;
+    if (onlyProblems && !stns.length && !gens.length) continue;
+    shown++;
+    const closed = closedGroups.has(g.id) && !onlyProblems;
+    const bad = g.stations.filter((s) => !stationOk(s)).length + g.generators.filter((x) => !genOk(x)).length;
+    const sub = bad ? `<span style="color:var(--crit);font-weight:700">${bad} com problema</span>` : `${g.stations.length + g.generators.length} ${g.stations.length + g.generators.length > 1 ? 'itens' : 'item'}`;
+    out += `<section class="grp${closed ? ' closed' : ''}">
+      <div class="grp-head">
+        <button class="grp-toggle" data-grp="${esc(g.id)}" aria-expanded="${!closed}">${ico.chev}<span style="min-width:0"><span class="nm" style="display:block">${esc(g.name)}</span><span class="sub">${sub}</span></span></button>
+        ${g.maint ? maintPill(g.maint) : ''}${wrenchBtn(g.id, 'Grupo ' + g.name, g.maint)}
+      </div>
+      <div class="grp-body">
+        ${stns.map(stationHtml).join('')}
+        ${gens.length ? `<div class="item"><div class="line" style="font-weight:700">Geradores do grupo</div><div class="gens">${gens.map(genHtml).join('')}</div></div>` : ''}
+      </div>
+    </section>`;
+  }
+  if (onlyProblems && !shown) out += '<div class="empty"><b>Tudo certo</b>Nenhuma rádio ou gerador com problema agora.</div>';
+  return out;
+}
+
+function renderAlerts() {
+  if (!snap) return '<div class="empty"><b>Carregando…</b></div>';
+  const alerts = snap.alerts || [], maint = snap.maintenance || [];
+  let out = '';
+  if (!alerts.length) out += '<div class="empty"><b>Nenhum alerta ativo</b>Tudo o que o desktop monitora está normal.</div>';
+  else out += alerts.map((a) => `<div class="card"><div class="t"><span class="lvl ${esc(a.level)}">${a.level === 'crit' ? 'Crítico' : a.level === 'high' ? 'Alto' : 'Aviso'}</span><b>${esc(a.msg)}</b></div>${a.detail ? `<div class="d">${esc(a.detail)}</div>` : ''}<div class="w">${esc(evTime(a.ts))} · ${esc(ago(a.ts))}</div></div>`).join('');
+  if (maint.length) {
+    out += '<div class="sect">Em manutenção</div>' + maint.map((m) => `<div class="card"><div class="t"><b>${esc(m.name)}</b></div><div class="d">Alertas pausados até ${esc(until(m.until))}.</div><div style="margin-top:6px"><button class="btn" style="height:44px" data-maint="${esc(m.id)}" data-maint-name="${esc(m.name)}">Gerenciar</button></div></div>`).join('');
+  }
+  return out;
+}
+
+function renderEvents() {
+  if (!snap) return '<div class="empty"><b>Carregando…</b></div>';
+  const ev = snap.events || [];
+  if (!ev.length) return '<div class="empty"><b>Sem eventos</b>Nada foi registrado ainda.</div>';
+  return `<div class="list">${ev.map((e) => `<div class="ev"><span class="ic" aria-hidden="true">${esc(e.icon || '•')}</span><div class="b"><b>${esc(e.msg)}</b>${e.detail ? `<span>${esc(e.detail)}</span>` : ''}${e.maint ? '<span class="tag">em manutenção — não notificado</span>' : ''}</div><time>${esc(evTime(e.ts))}</time></div>`).join('')}</div>`;
+}
+
+function renderMore() {
+  const st = connState();
+  return `<div class="list">
+      <div class="kv"><span>Este aparelho</span><span>${esc(me.name || store.get('pm_devname') || '—')}</span></div>
+      <div class="kv"><span>PlayMonitor do desktop</span><span>${me.version ? 'v' + esc(me.version) : '—'}</span></div>
+      <div class="kv"><span>Conexão</span><span>${esc(st.txt)}</span></div>
+      <div class="kv"><span>Última atualização</span><span>${lastFreshAt ? esc(ago(lastFreshAt)) : '—'}</span></div>
+    </div>
+    <div class="tip">Os alertas por e-mail e Telegram continuam sendo enviados pelo desktop. Este app é para consultar o painel e ligar ou encerrar o modo manutenção.<br><br>Para abrir mais rápido, use o menu do navegador → <b>Adicionar à tela inicial</b>.<br><br>Fora de casa, use uma VPN (como o Tailscale) para alcançar o desktop — não abra a porta na internet.</div>
+    <button class="btn danger" data-logout>Sair e esquecer este aparelho</button>`;
+}
+
+function render() {
+  if (!token || $('appView').hidden) return;
+  const st = connState();
+  const c = $('conn'); c.className = 'conn ' + st.cls; $('connTxt').textContent = st.txt;
+  const nn = $('netNote'); nn.hidden = !st.note; nn.textContent = st.note; nn.className = 'net-note' + (st.down ? ' down' : '');
+  renderChips();
+  const n = snap ? (snap.alerts || []).length : 0;
+  const bdg = $('alertBadge'); bdg.hidden = !n; bdg.textContent = n > 9 ? '9+' : String(n);
+  const main = $('main');
+  const html = tab === 'panel' ? renderPanel() : tab === 'alerts' ? renderAlerts() : tab === 'events' ? renderEvents() : renderMore();
+  if (lastHtml !== html) {           // não refaz a tela (e não perde a rolagem) se nada mudou
+    const y = window.scrollY;
+    main.innerHTML = html; lastHtml = html;
+    window.scrollTo(0, y);
+  }
+  main.classList.toggle('dim', !!st.dim && tab !== 'more');
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('.tab');
+  if (t) { tab = t.dataset.tab; document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', b === t ? 'true' : 'false')); lastHtml = ''; render(); window.scrollTo(0, 0); return; }
+  const go = e.target.closest('[data-go]');
+  if (go) { document.querySelector(`.tab[data-tab="${go.dataset.go}"]`).click(); return; }
+  const gt = e.target.closest('[data-grp]');
+  if (gt) { const id = gt.dataset.grp; closedGroups.has(id) ? closedGroups.delete(id) : closedGroups.add(id); store.set('pm_closed_groups', JSON.stringify([...closedGroups])); lastHtml = ''; render(); return; }
+  if (e.target.closest('[data-toggle-problems]')) { onlyProblems = !onlyProblems; store.set('pm_only_problems', onlyProblems ? '1' : '0'); lastHtml = ''; render(); return; }
+  const mb = e.target.closest('[data-maint]');
+  if (mb && snap) { const id = mb.dataset.maint; const hit = findTarget(id); openMaint(id, mb.dataset.maintName || hit.name, hit.maint); return; }
+  if (e.target.closest('[data-logout]')) {
+    if (!confirm('Sair deste aparelho? Para voltar, será preciso gerar um novo código no desktop.')) return;
+    api('/api/logout', { method: 'POST' }).catch(() => {}).finally(() => unpaired(''));
+  }
+});
+
+function findTarget(id) {
+  for (const g of snap.groups || []) {
+    if (g.id === id) return { name: 'Grupo ' + g.name, maint: g.maint };
+    for (const x of g.generators || []) if (x.id === id) return { name: x.name, maint: x.maint };
+    for (const s of g.stations || []) {
+      if (s.id === id) return { name: s.name, maint: s.maint };
+      for (const x of s.generators || []) if (x.id === id) return { name: x.name, maint: x.maint };
+    }
+  }
+  const m = (snap.maintenance || []).find((x) => x.id === id);
+  return { name: m ? m.name : id, maint: m ? { until: m.until } : null };
+}
+
+// o texto "há X s" do topo precisa andar mesmo sem retrato novo
+setInterval(() => { if (token && !$('appView').hidden) render(); }, 1000);
+
+if (token) start(); else showPair('');
+})();
+</script>
+</body>
+</html>

@@ -31,6 +31,8 @@
       "main.js",
       "preload.js",
       "recovery.js",
+      "mobile-server.js",
+      "mobile/**/*",
       "package.json",
       "PlayMonitor.png"
     ],

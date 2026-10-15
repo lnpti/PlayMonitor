@@ -126,6 +126,11 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .tgl::after{content:'';position:absolute;width:14px;height:14px;border-radius:7px;background:#fff;top:3px;left:3px;transition:transform .2s}
 .tgl.on::after{transform:translateX(16px)}
 .tgl:disabled{opacity:.4;cursor:not-allowed}
+.mob-url{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.mob-url code{flex:1;min-width:0;padding:6px 9px;border-radius:6px;background:var(--surf2);border:1px solid var(--bdr);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mob-code{font-family:ui-monospace,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:.12em;color:var(--accent);margin-bottom:2px}
+.mob-dev{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--bdr);font-size:12px}
+.mob-dev:last-child{border-bottom:none}
 .startup-opt{display:flex;align-items:flex-start;gap:12px;flex:1 1 280px;min-width:0}
 .g-settings{display:flex;gap:16px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--bdr);margin-top:12px;flex-wrap:wrap}
 .cors-note{font-size:11px;background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--rs);padding:8px 12px;color:var(--warn);line-height:1.6;max-width:480px}
@@ -875,6 +880,10 @@ body.dragging-group *{cursor:grabbing!important}
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         Atualizações
       </button>
+      <button class="cfg-tab" id="cfgTabBtn-mobile" onclick="setCfgTab('mobile')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        Celular
+      </button>
     </div>
     <div class="modal-body">
       <div class="cfg-body-inner">
@@ -975,6 +984,45 @@ body.dragging-group *{cursor:grabbing!important}
               <div id="notifyGroupsList"></div>
             </div>
           </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="cfgPanel-mobile" class="cfg-panel" style="display:none">
+        <div style="flex:1;min-height:0;overflow-y:auto">
+          <div class="grp-cfg" style="padding:12px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px;flex-shrink:0">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:700;font-size:14px">Acesso pelo celular</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5">Veja o painel e os alertas do PlayMonitor no celular, pela mesma rede Wi-Fi. O desktop continua lendo os equipamentos e mandando os alertas; o celular só consulta e pode ligar ou encerrar o modo manutenção.</div>
+              <div id="mobileStatusLine" style="font-size:11px;margin-top:7px"></div>
+            </div>
+            <button class="tgl" id="mobileEnabledBtn" onclick="toggleMobileEnabled()" title="Ligar ou desligar o acesso pelo celular"></button>
+          </div>
+          <div id="mobileOptions" style="display:none">
+            <div class="grp-cfg" style="padding:12px 14px;margin-bottom:10px;flex-shrink:0">
+              <div class="lbl" style="margin-bottom:6px">1. Abra um destes endereços no celular</div>
+              <div id="mobileUrls"></div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--muted)">
+                Porta <input type="number" class="inp" id="mobilePortInp" min="1024" max="65535" style="width:90px">
+                <button type="button" class="btn" onclick="applyMobilePort()">Aplicar</button>
+              </div>
+            </div>
+            <div class="grp-cfg" style="padding:12px 14px;margin-bottom:10px;flex-shrink:0">
+              <div class="lbl" style="margin-bottom:6px">2. Pareie o aparelho</div>
+              <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+                <button type="button" class="btn btn-p" onclick="newMobileCode()">Gerar código de pareamento</button>
+                <div id="mobilePair"></div>
+              </div>
+            </div>
+            <div class="grp-cfg" style="padding:12px 14px;margin-bottom:10px;flex-shrink:0">
+              <div class="lbl" style="margin-bottom:6px">Aparelhos pareados</div>
+              <div id="mobileDevices"></div>
+            </div>
+            <div style="font-size:10.5px;color:var(--muted);line-height:1.6;padding:0 2px 6px">
+              <b>Windows:</b> na primeira vez ele pode perguntar se permite o acesso — marque <b>Redes privadas</b>.<br>
+              <b>Segurança:</b> a conexão não é criptografada (HTTP) e fica só na sua rede. Para ver de fora de casa, use uma VPN como o Tailscale em vez de abrir a porta na internet.<br>
+              Nenhuma senha, token ou endereço de equipamento é enviado ao celular.
+            </div>
           </div>
         </div>
       </div>
@@ -4341,26 +4389,36 @@ function forgetXtModules(stnId) {
   renderAll();
 }
 
-function xtModulesHtml(stn, d) {
-  if (!d.modules?.length) return '';
+// Classifica os módulos de RF de uma rádio XT (usado pelo card e pelo retrato
+// do celular, pra os dois seguirem a mesma regra).
+function xtModuleStatus(stn, d) {
+  if (!d.modules?.length) return null;
   const seen = xtModsSeen[stn.id] || [];
   const slots = d.modules.filter(m => m.rf >= XT_MODULE_MIN_RF_W || seen.includes(m.i));
-  if (!slots.length) return '';
+  if (!slots.length) return null;
   // RF desligada ou potência zerada de propósito: todos os módulos leem 0 W e
   // isso não é defeito de módulo, então não pinta de vermelho.
   const transmitting = !!d.rf && (d.fwd?.w || 0) > 0;
   const active = slots.filter(m => m.rf >= XT_MODULE_MIN_RF_W);
   const avg = active.length ? active.reduce((s, m) => s + m.rf, 0) / active.length : 0;
-  let out = 0;
+  let out = 0, weak = 0;
   const cells = slots.map(m => {
     const isOut = m.rf < XT_MODULE_MIN_RF_W;
     let cls = '';
     if (isOut) { if (transmitting) { cls = 'cr'; out++; } }
-    else cls = (active.length > 1 && m.rf < avg * XT_MODULE_WEAK_RATIO) ? 'wn' : 'ok';
-    return `<div class="mod-cell ${cls}"><span class="mod-n">M${m.i + 1}</span><span class="mod-v">${Math.round(m.rf)} W</span><span class="mod-a">${n(m.a)} A</span></div>`;
-  }).join('');
-  const meta = [`${active.length}/${slots.length} ativos`, d.efic != null ? `eficiência ${d.efic.toFixed(1)}%` : ''].filter(Boolean).join(' · ');
-  const forget = out ? `<button type="button" class="mod-forget" data-stn="${stn.id}" title="Esquece os slots zerados (use se o módulo foi retirado de propósito)">esquecer ausentes</button>` : '';
+    else { cls = (active.length > 1 && m.rf < avg * XT_MODULE_WEAK_RATIO) ? 'wn' : 'ok'; if (cls === 'wn') weak++; }
+    return { i: m.i, rf: m.rf, a: m.a, cls };
+  });
+  return { cells, active: active.length, total: slots.length, out, weak };
+}
+
+function xtModulesHtml(stn, d) {
+  const ms = xtModuleStatus(stn, d);
+  if (!ms) return '';
+  const cells = ms.cells.map(c =>
+    `<div class="mod-cell ${c.cls}"><span class="mod-n">M${c.i + 1}</span><span class="mod-v">${Math.round(c.rf)} W</span><span class="mod-a">${n(c.a)} A</span></div>`).join('');
+  const meta = [`${ms.active}/${ms.total} ativos`, d.efic != null ? `eficiência ${d.efic.toFixed(1)}%` : ''].filter(Boolean).join(' · ');
+  const forget = ms.out ? `<button type="button" class="mod-forget" data-stn="${stn.id}" title="Esquece os slots zerados (use se o módulo foi retirado de propósito)">esquecer ausentes</button>` : '';
   return `<div class="mod-sec"><div class="sec-lbl">Módulos RF <span class="mod-meta">${meta}</span>${forget}</div><div class="mod-grid">${cells}</div></div>`;
 }
 
@@ -5116,7 +5174,7 @@ function selectCfgGroup(gId) {
 let cfgActiveTab = 'settings';
 function setCfgTab(tab) {
   cfgActiveTab = tab;
-  ['settings','notify','updates'].forEach(t => {
+  ['settings','notify','updates','mobile'].forEach(t => {
     const panel = document.getElementById('cfgPanel-' + t);
     const btn = document.getElementById('cfgTabBtn-' + t);
     if (panel) panel.style.display = t === tab ? '' : 'none';
@@ -5128,6 +5186,7 @@ function setCfgTab(tab) {
   // embaixo da barra de abas fixa.
   const modalBody = document.querySelector('#cfgModal .modal-body');
   if (modalBody) modalBody.scrollTop = 0;
+  if (tab === 'mobile') startMobilePanel(); else stopMobilePanel();
 }
 
 function updSmtp(k, v) { if (!cfg.smtp) cfg.smtp = {}; cfg.smtp[k] = v; }
@@ -5834,6 +5893,7 @@ function openCfg() {
   refreshStartupToggles();
 }
 function closeCfg() {
+  stopMobilePanel();
   closeModalEl('cfgModal');
 }
 function toggleCfg() {
@@ -5967,14 +6027,14 @@ function fmtMaintUntil(ts) {
   return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
 }
 
-function startMaintenance(id, hours) {
+function startMaintenance(id, hours, by) {
   const name = maintTargetName(id);
   const until = Date.now() + hours * 3600 * 1000;
   // Registra ANTES de ligar o modo, pra o próprio aviso de início seguir o
   // caminho normal (quem recebe nível informativo fica sabendo).
   const label = (MAINT_DURATIONS.find(d => d.h === hours) || {}).label || `${hours}h`;
   addEvent(id, name, '🔧', 'info', 'maintenance', `${name}: Em manutenção por ${label}`,
-    `Alertas pausados até ${fmtMaintUntil(until)}.`);
+    `Alertas pausados até ${fmtMaintUntil(until)}.${by ? ` Pedido por ${by}.` : ''}`);
   maintenance[id] = { since: maintenance[id]?.since || Date.now(), until };
   saveMaintenance();
   updateBell(); renderAlertBanner(); renderAll();
@@ -5997,14 +6057,14 @@ function resetAlertStateUnder(id) {
   saveAlertState();
 }
 
-function endMaintenance(id, reason) {
+function endMaintenance(id, reason, by) {
   if (!maintenance[id]) return;
   delete maintenance[id];
   saveMaintenance();
   resetAlertStateUnder(id);
   const name = maintTargetName(id);
   addEvent(id, name, '🔧', 'info', 'maintenance', `${name}: Manutenção encerrada`,
-    reason === 'expirou' ? 'O prazo acabou — os alertas voltaram.' : 'Encerrada manualmente — os alertas voltaram.');
+    reason === 'expirou' ? 'O prazo acabou — os alertas voltaram.' : `Encerrada manualmente${by ? ' por ' + by : ''} — os alertas voltaram.`);
   updateBell(); renderAlertBanner(); renderAll();
 }
 
@@ -6785,6 +6845,213 @@ function evaluateGenAlerts(gen, gs) {
   renderAlertBanner();
 }
 
+/* ── ACESSO PELO CELULAR (lado do desktop) ──
+   O desktop continua sendo quem lê os equipamentos e manda os alertas. Aqui a
+   tela só monta um RETRATO do estado (sem senha, token nem endereço de
+   equipamento -- só o que o celular precisa mostrar) e entrega ao processo
+   principal, que o serve ao celular; e executa os poucos comandos que o
+   celular pode pedir (modo manutenção). */
+let mobileEnabled = false;
+// Textos de erro de rede às vezes citam o endereço do equipamento: tira antes de sair do desktop.
+const mobScrub = s => String(s ?? '').replace(/https?:\/\/\S+/gi, '[endereço oculto]').replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[endereço oculto]');
+let mobileAppVersion = '';
+
+function mobileMaint(id) {
+  const m = maintenanceActive(id);
+  return m ? { until: m.until, from: m.targetId !== id ? maintTargetName(m.targetId) : null } : null;
+}
+
+function mobileGenInfo(gen) {
+  const gs = liveGen[gen.id], d = gs?.data;
+  const state = (!gs || (gs.loading && !d)) ? 'loading' : !d ? 'offline' : d.link === false ? 'nolink'
+    : (d.fault || genModbusFault(gen.id)) ? 'fault' : d.running ? 'running' : 'stopped';
+  return {
+    id: gen.id, name: gen.name || 'Gerador', state, maint: mobileMaint(gen.id),
+    mode: d?.modeStr || null, fuel: d?.fuel ?? null, batt: d?.batt ?? null, rpm: d?.rpm ?? null,
+    alarms: d ? (d.alarms || []).slice(0, 5).map(a => typeof a === 'string' ? a : (a?.name || 'Alarme')).map(mobScrub) : [],
+    updatedAt: gs?.ts || null,
+  };
+}
+
+function mobileStationInfo(stn) {
+  const st = live[stn.id], d = st?.data;
+  const kind = stn.txType === 'bt' ? 'BT' : stn.txType === 'snmp' ? 'RUS' : hasTelemetryUrl(stn) ? 'XT' : 'Stream';
+  const out = { id: stn.id, name: stn.name, kind, status: stationStatus(stn), maint: mobileMaint(stn.id) };
+  if (kind !== 'Stream') {
+    out.reachable = !!d;                        // sem dado = fora do ar (o dado velho é descartado após 3 falhas)
+    out.stale = !!(st?.err && d);
+    out.updatedAt = st?.ts || null;
+    if (d) {
+      const m = extractStnMetrics(stn) || {};
+      out.powerKw = m.power ?? null; out.vswr = m.vswr ?? null; out.tempC = m.temp ?? null;
+      if (kind === 'XT') {
+        out.freq = d.freq || null; out.rf = !!d.rf;
+        out.targetKw = d.fwd?.tgt != null ? d.fwd.tgt / 1000 : null;
+        out.powerPct = d.fwd?.w != null && d.fwd?.tgt ? Math.round(d.fwd.w / d.fwd.tgt * 100) : null;
+        out.fault = mobScrub(d.faults);
+        out.audio = { l: d.left, r: d.right, mpx: d.mpx2 };
+        const ms = xtModuleStatus(stn, d);
+        if (ms) out.modules = { active: ms.active, total: ms.total, weak: ms.weak, out: ms.out, efic: d.efic ?? null,
+          cells: ms.cells.map(c => ({ n: c.i + 1, w: Math.round(c.rf), s: c.cls })) };
+      } else if (kind === 'BT') {
+        out.freq = d.frequency || null; out.rf = !!d.on; out.powerPct = d.fwdPct != null ? Math.round(d.fwdPct) : null;
+        out.fault = d.hasAlarms ? 'Alarme ativo no transmissor' : '';
+        out.audio = { mpx: d.mpx };
+      } else {
+        out.freq = d.frequency != null ? d.frequency.toFixed(2) + ' MHz' : null;
+        out.rf = d.powerState === 'Ligado';
+        out.fault = d.failState ? mobScrub(d.statusText || 'Falha reportada pelo transmissor') : '';
+        out.audio = { l: d.audioLeft, r: d.audioRight, mpx: d.audioMpx };
+        if (d.bladeCount != null) out.blades = { active: d.activeBladeCount, total: d.bladeCount };
+      }
+    }
+  }
+  if (stnHasActiveStream(stn)) {
+    const ss = liveStream[stn.id], src = ss?.mainSource;
+    out.stream = {
+      online: !!ss?.online, loading: !ss || (ss.loading && !ss.sources?.length),
+      listeners: ss?.online ? (src?.listeners ?? 0) : 0, peak: todaysListenerPeak(stn.id),
+      bitrate: src?.bitrate ?? src?.Bitrate ?? null,
+    };
+  }
+  out.generators = (stn.generators || []).map(mobileGenInfo);
+  return out;
+}
+
+function buildMobileSnapshot() {
+  const now = Date.now();
+  const groups = cfg.groups.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }))
+    .map(gr => ({
+      id: gr.id, name: gr.name, status: groupWorstStatus(gr).worst, maint: mobileMaint(gr.id),
+      stations: gr.stations.filter(stationHasContent).map(mobileStationInfo),
+      generators: (gr.generators || []).map(mobileGenInfo),
+    }))
+    .filter(g => g.stations.length || g.generators.length);
+
+  // Alertas ativos: mesmos critérios da faixa do desktop (sem o que está em manutenção).
+  const alerts = [];
+  for (const [id, st] of Object.entries(genAlertSt)) {
+    if (isInMaintenance(id)) continue;
+    for (const [key, on] of Object.entries(st.active)) {
+      if (!on) continue;
+      const ev = eventLog.find(e => e.genId === id && e.condKey === key);
+      if (ev) alerts.push({ id, key, level: ev.level, msg: mobScrub(ev.msg), detail: mobScrub(ev.detail), ts: ev.ts });
+    }
+  }
+  alerts.sort((a, b) => (a.level === 'crit' ? 0 : 1) - (b.level === 'crit' ? 0 : 1) || b.ts - a.ts);
+
+  return {
+    v: 1, ts: now,
+    app: { version: mobileAppVersion },
+    summary: computeSummary(),
+    groups, alerts,
+    events: eventLog.slice(0, 40).map(e => ({ id: e.id, ts: e.ts, level: e.level, icon: e.icon, msg: mobScrub(e.msg), detail: mobScrub(e.detail), maint: !!e.maint })),
+    maintenance: Object.entries(maintenance).filter(([, m]) => m.until > now)
+      .map(([id, m]) => ({ id, name: maintTargetName(id), since: m.since, until: m.until })),
+  };
+}
+
+// Comandos que o celular pode pedir. Cada um confere se o alvo existe de fato
+// no desktop antes de agir (o servidor já validou o formato).
+function handleMobileCommand(cmd) {
+  const reply = (r) => window.mobileAPI.commandResult(cmd.reqId, r);
+  try {
+    if (maintTargetName(cmd.id) === cmd.id) return reply({ success: false, error: 'Esse item não existe mais no desktop.' });
+    const by = cmd.from ? String(cmd.from).slice(0, 40) : 'celular';
+    if (cmd.type === 'maint-start') { startMaintenance(cmd.id, cmd.hours, by); }
+    else if (cmd.type === 'maint-end') {
+      if (!maintenance[cmd.id]) return reply({ success: false, error: 'Esse item não está em manutenção por conta própria (pode estar coberto pelo grupo ou pela rádio).' });
+      endMaintenance(cmd.id, 'manual', by);
+    } else return reply({ success: false, error: 'Comando desconhecido.' });
+    window.mobileAPI.publish(buildMobileSnapshot());   // o celular já vê o resultado na próxima consulta
+    reply({ success: true });
+  } catch (e) { reply({ success: false, error: e.message || String(e) }); }
+}
+
+function startMobileBridge() {
+  if (!window.mobileAPI) return;
+  window.updateAPI?.getAppVersion().then(v => { mobileAppVersion = v || ''; }).catch(() => {});
+  const refresh = () => window.mobileAPI.getState().then(s => { mobileEnabled = !!s.enabled; }).catch(() => {});
+  refresh();
+  setInterval(refresh, 30 * 1000);
+  window.mobileAPI.onCommand(handleMobileCommand);
+  // Só publica enquanto o acesso estiver ligado: desligado, não gasta nada.
+  setInterval(() => {
+    if (!mobileEnabled) return;
+    try { window.mobileAPI.publish(buildMobileSnapshot()); } catch (e) { console.error('retrato do celular falhou:', e); }
+  }, 3000);
+}
+
+/* ── Aba "Celular" em Configurações ── */
+let mobilePanelTimer = null;
+function stopMobilePanel() { clearInterval(mobilePanelTimer); mobilePanelTimer = null; }
+function startMobilePanel() {
+  stopMobilePanel();
+  refreshMobilePanel();
+  mobilePanelTimer = setInterval(refreshMobilePanel, 1000);
+}
+const fmtMobileAgo = (ts) => {
+  if (!ts) return 'nunca';
+  const s = Math.round((Date.now() - ts) / 1000);
+  return s < 60 ? 'agora há pouco' : s < 3600 ? `há ${Math.round(s / 60)} min` : s < 86400 ? `há ${Math.round(s / 3600)} h` : `há ${Math.round(s / 86400)} d`;
+};
+
+async function refreshMobilePanel() {
+  const btn = document.getElementById('mobileEnabledBtn');
+  if (!btn) return;
+  const statusLine = document.getElementById('mobileStatusLine');
+  if (!window.mobileAPI) { btn.disabled = true; statusLine.textContent = 'Indisponível nesta instalação.'; return; }
+  let s;
+  try { s = await window.mobileAPI.getState(); } catch (e) { return; }
+  mobileEnabled = !!s.enabled;
+  btn.classList.toggle('on', s.enabled);
+  document.getElementById('mobileOptions').style.display = s.enabled ? '' : 'none';
+  statusLine.innerHTML = !s.enabled
+    ? '<span style="color:var(--muted)">Desligado — nada fica exposto na rede.</span>'
+    : s.listening
+      ? `<span style="color:var(--good)">● Ativo na porta ${s.port}</span>`
+      : '<span style="color:var(--crit)">● Ligado, mas não conseguiu iniciar (porta ocupada?). Troque a porta abaixo.</span>';
+  if (!s.enabled) return;
+
+  const portInp = document.getElementById('mobilePortInp');
+  if (document.activeElement !== portInp) portInp.value = s.port;
+
+  document.getElementById('mobileUrls').innerHTML = s.urls.length
+    ? s.urls.map(u => `<div class="mob-url"><code>${esc(u)}</code><button type="button" class="btn" onclick="copyMobileUrl('${esc(u)}')">Copiar</button></div>`).join('')
+    : '<div style="font-size:11px;color:var(--muted)">Nenhuma rede encontrada neste computador (conecte ao Wi-Fi ou à rede).</div>';
+
+  const p = s.pairing;
+  document.getElementById('mobilePair').innerHTML = p
+    ? `<div class="mob-code">${esc(p.code)}</div><div style="font-size:11px;color:var(--muted)">Digite no celular. Expira em ${fmtCountdown(p.expiresAt - Date.now())} e vale para um aparelho só.</div>`
+    : '<div style="font-size:11px;color:var(--muted)">Nenhum código ativo.</div>';
+
+  document.getElementById('mobileDevices').innerHTML = s.devices.length
+    ? s.devices.map(d => `<div class="mob-dev"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(d.name)}</div><div style="font-size:10px;color:var(--muted)">Pareado em ${new Date(d.created).toLocaleDateString('pt-BR')} · visto ${fmtMobileAgo(d.lastSeen)}</div></div><button type="button" class="btn btn-d" onclick="revokeMobileDevice('${esc(d.id)}')">Remover</button></div>`).join('')
+    : '<div style="font-size:11px;color:var(--muted)">Nenhum aparelho pareado ainda.</div>';
+}
+const fmtCountdown = (ms) => { const sec = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+
+async function toggleMobileEnabled() {
+  if (!window.mobileAPI) return;
+  const on = !document.getElementById('mobileEnabledBtn').classList.contains('on');
+  const res = await window.mobileAPI.setEnabled(on);
+  if (!res.success) alert('Não foi possível ligar: ' + res.error);
+  mobileEnabled = on && res.success;
+  refreshMobilePanel();
+}
+async function newMobileCode() { await window.mobileAPI.newCode(); refreshMobilePanel(); }
+async function revokeMobileDevice(id) {
+  if (!confirm('Remover este aparelho? Ele precisará ser pareado de novo para voltar a acessar.')) return;
+  await window.mobileAPI.revoke(id);
+  refreshMobilePanel();
+}
+async function applyMobilePort() {
+  const res = await window.mobileAPI.setPort(document.getElementById('mobilePortInp').value);
+  if (!res.success) alert(res.error);
+  refreshMobilePanel();
+}
+function copyMobileUrl(u) { navigator.clipboard?.writeText(u).catch(() => {}); }
+
 /* ── INIT ── */
 async function init() {
   // Primeira coisa: `cfg` pode ter chegado do localStorage com campos ainda
@@ -6879,6 +7146,7 @@ async function init() {
         `Motivo: ${RECOVERY_REASONS[note.reason] || note.reason}. O monitoramento voltou sozinho; o que estava em alerta é reavaliado nas próximas leituras.`);
     }).catch(() => {});
   }
+  startMobileBridge();
 }
 
 window.addEventListener('error', e => {
