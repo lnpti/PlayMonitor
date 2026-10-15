@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, safeStorage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
@@ -32,6 +32,20 @@ const mobile = createMobileServer({
   getVersion: () => app.getVersion(),
   sendCommand: makeCommandBridge(ipcMain, () => mainWindow),
   log: (msg) => console.log('[mobile]', msg),
+  // Avisos de segurança: vão pra tela (histórico + e-mail/Telegram) e, pra
+  // pareamento e tentativas suspeitas, também viram notificação do Windows --
+  // assim aparecem mesmo com o app minimizado.
+  onEvent: (ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mobile-event', ev);
+    if ((ev.type === 'paired' || ev.type === 'pair-locked') && Notification.isSupported()) {
+      new Notification({
+        title: ev.type === 'paired' ? 'PlayMonitor: celular pareado' : 'PlayMonitor: tentativas de pareamento',
+        body: ev.type === 'paired'
+          ? `"${ev.deviceName}" ganhou acesso ao painel. Se não foi você, remova em Configurações → Celular.`
+          : 'Muitos códigos errados vindos de ' + (ev.ip || 'um aparelho da rede') + '. O pareamento foi bloqueado.',
+      }).show();
+    }
+  },
 });
 registerMobileIpc(ipcMain, mobile);
 

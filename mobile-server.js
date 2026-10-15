@@ -23,6 +23,7 @@ const DEFAULT_LIMITS = {
 const MAX_BODY = 4096;
 const MAX_SNAPSHOT = 1024 * 1024;
 const ALLOWED_HOURS = [1, 4, 8, 24, 168];
+const AUTO_OFF_HOURS = [0, 1, 4, 8, 24];   // 0 = não desligar sozinho
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 
 const STATIC = {
@@ -47,11 +48,13 @@ function createMobileServer(deps) {
     sendCommand = async () => ({ success: false, error: 'sem tela conectada' }),
     log = () => {},
     now = Date.now,
+    onEvent = () => {},     // avisos de segurança pro desktop: { type, deviceName, deviceId, ip }
   } = deps;
+  const emit = (ev) => { try { onEvent(ev); } catch (e) { log('mobile: falha ao avisar o desktop: ' + e.message); } };
   const L = { ...DEFAULT_LIMITS, ...(deps.limits || {}) };
 
   const settingsFile = path.join(dataDir, 'mobile-settings.json');
-  let settings = { enabled: false, port: 8787, devices: [] };
+  let settings = { enabled: false, port: 8787, devices: [], autoOffHours: 0, autoOffAt: 0 };
   try {
     const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     settings = { ...settings, ...raw, devices: Array.isArray(raw.devices) ? raw.devices : [] };
@@ -87,10 +90,12 @@ function createMobileServer(deps) {
     return settings.devices.find(d => safeEqual(d.tokenHash, h)) || null;
   }
   function revokeDevice(id) {
-    const n = settings.devices.length;
+    const dev = settings.devices.find(d => d.id === id);
+    if (!dev) return false;
     settings.devices = settings.devices.filter(d => d.id !== id);
-    if (settings.devices.length !== n) save();
-    return settings.devices.length !== n;
+    save();
+    emit({ type: 'revoked', deviceName: dev.name, deviceId: dev.id });
+    return true;
   }
   const cleanName = (s) => String(s || 'Celular').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40) || 'Celular';
 
@@ -109,6 +114,8 @@ function createMobileServer(deps) {
     const p = activePairing();
     return {
       enabled: !!settings.enabled,
+      autoOffHours: settings.autoOffHours || 0,
+      autoOffAt: settings.enabled && settings.autoOffAt ? settings.autoOffAt : null,
       listening: !!server && server.listening,
       port: settings.port,
       urls: lanUrls(),
@@ -167,9 +174,15 @@ function createMobileServer(deps) {
     const ok = !!p && given.length === 8 && safeEqual(given, p.code.replace('-', ''));
     if (!ok) {
       a.wrong++;
-      if (a.wrong >= L.maxWrongPerIp) { a.lockedUntil = now() + L.ipLockMs; a.wrong = 0; }
+      if (a.wrong >= L.maxWrongPerIp) {
+        a.lockedUntil = now() + L.ipLockMs; a.wrong = 0;
+        emit({ type: 'pair-locked', ip, reason: 'ip' });
+      }
       ipAttempts.set(ip, a);
-      if (p && ++p.wrong >= L.maxWrongPerCode) { pairing = null; log('mobile: código de pareamento invalidado por excesso de erros'); }
+      if (p && ++p.wrong >= L.maxWrongPerCode) {
+        pairing = null; log('mobile: código de pareamento invalidado por excesso de erros');
+        emit({ type: 'pair-locked', ip, reason: 'code' });
+      }
       return send(res, 401, { error: p ? 'Código incorreto.' : 'Código expirado ou não gerado. Gere um novo no desktop.' });
     }
     ipAttempts.delete(ip);
@@ -179,6 +192,7 @@ function createMobileServer(deps) {
     settings.devices.push(dev);
     save();
     log(`mobile: aparelho pareado: ${dev.name}`);
+    emit({ type: 'paired', deviceName: dev.name, deviceId: dev.id, ip });
     send(res, 200, { token, deviceId: dev.id, name: dev.name });
   }
 
@@ -272,12 +286,33 @@ function createMobileServer(deps) {
   async function setEnabled(on) {
     if (on) {
       try { await listen(); } catch (e) { return { success: false, error: explain(e) }; }
+      settings.autoOffAt = settings.autoOffHours ? now() + settings.autoOffHours * 3600 * 1000 : 0;
     } else {
-      await close(); pairing = null;
+      await close(); pairing = null; settings.autoOffAt = 0;
     }
     settings.enabled = !!on; save();
     return { success: true };
   }
+
+  // "Liberar só por um tempo": passado o prazo o acesso se desliga sozinho e
+  // precisa ser ligado de novo. Mudar o prazo com o acesso ligado recomeça a contagem.
+  async function setAutoOff(hours) {
+    hours = Number(hours) || 0;
+    if (!AUTO_OFF_HOURS.includes(hours)) return { success: false, error: 'Prazo inválido.' };
+    settings.autoOffHours = hours;
+    settings.autoOffAt = settings.enabled && hours ? now() + hours * 3600 * 1000 : 0;
+    save();
+    return { success: true };
+  }
+  async function checkAutoOff() {
+    if (!settings.enabled || !settings.autoOffAt || settings.autoOffAt > now()) return false;
+    await setEnabled(false);
+    log('mobile: acesso desligado automaticamente (prazo vencido)');
+    emit({ type: 'auto-off', hours: settings.autoOffHours });
+    return true;
+  }
+  const autoOffTimer = setInterval(() => { checkAutoOff().catch(() => {}); }, 5000);
+  if (autoOffTimer.unref) autoOffTimer.unref();
   async function setPort(n) {
     n = Number(n);
     if (!Number.isInteger(n) || n < 1024 || n > 65535) return { success: false, error: 'Use uma porta entre 1024 e 65535.' };
@@ -297,6 +332,8 @@ function createMobileServer(deps) {
   }
   async function startIfEnabled() {
     if (!settings.enabled) return { success: true, skipped: true };
+    // Prazo que venceu com o app fechado: não religa o acesso sozinho.
+    if (settings.autoOffAt && settings.autoOffAt <= now()) { await checkAutoOff(); return { success: true, skipped: true }; }
     try { await listen(); return { success: true }; }
     catch (e) { return { success: false, error: explain(e) }; }
   }
@@ -309,7 +346,9 @@ function createMobileServer(deps) {
     return true;
   }
 
-  return { startIfEnabled, setEnabled, setPort, close, getState, newPairingCode, revokeDevice, publish };
+  function closeAll() { clearInterval(autoOffTimer); return close(); }
+
+  return { startIfEnabled, setEnabled, setPort, setAutoOff, checkAutoOff, close: closeAll, getState, newPairingCode, revokeDevice, publish };
 }
 
 // Celular -> processo principal -> tela do desktop -> resposta. É a tela quem
@@ -336,6 +375,7 @@ function registerMobileIpc(ipcMain, controller) {
   ipcMain.handle('mobile-get-state', () => controller.getState());
   ipcMain.handle('mobile-set-enabled', (e, on) => controller.setEnabled(!!on));
   ipcMain.handle('mobile-set-port', (e, n) => controller.setPort(n));
+  ipcMain.handle('mobile-set-autooff', (e, h) => controller.setAutoOff(h));
   ipcMain.handle('mobile-new-code', () => controller.newPairingCode());
   ipcMain.handle('mobile-revoke', (e, id) => controller.revokeDevice(String(id)));
   ipcMain.on('mobile-publish', (e, snap) => { if (snap && typeof snap === 'object') controller.publish(snap); });

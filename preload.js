@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('mobileAPI', {
   getState: () => ipcRenderer.invoke('mobile-get-state'),
   setEnabled: (on) => ipcRenderer.invoke('mobile-set-enabled', !!on),
   setPort: (n) => ipcRenderer.invoke('mobile-set-port', n),
+  setAutoOff: (h) => ipcRenderer.invoke('mobile-set-autooff', h),
+  onEvent: (cb) => ipcRenderer.on('mobile-event', (event, ev) => cb(ev)),
   newCode: () => ipcRenderer.invoke('mobile-new-code'),
   revoke: (id) => ipcRenderer.invoke('mobile-revoke', id),
   publish: (snap) => ipcRenderer.send('mobile-publish', snap),

@@ -995,6 +995,13 @@ body.dragging-group *{cursor:grabbing!important}
               <div style="font-weight:700;font-size:14px">Acesso pelo celular</div>
               <div style="font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5">Veja o painel e os alertas do PlayMonitor no celular, pela mesma rede Wi-Fi. O desktop continua lendo os equipamentos e mandando os alertas; o celular só consulta e pode ligar ou encerrar o modo manutenção.</div>
               <div id="mobileStatusLine" style="font-size:11px;margin-top:7px"></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--muted)">
+                Desligar sozinho depois de
+                <select class="inp" id="mobileAutoOff" style="width:auto" onchange="applyMobileAutoOff()" title="Passado o prazo, o acesso se desliga e precisa ser ligado de novo">
+                  <option value="0">nunca</option><option value="1">1 hora</option><option value="4">4 horas</option><option value="8">8 horas</option><option value="24">24 horas</option>
+                </select>
+                <span id="mobileAutoOffInfo"></span>
+              </div>
             </div>
             <button class="tgl" id="mobileEnabledBtn" onclick="toggleMobileEnabled()" title="Ligar ou desligar o acesso pelo celular"></button>
           </div>
@@ -6240,6 +6247,7 @@ function renderAlertBanner() {
       </div>`);
     }
   }
+  strips.push(...mobileNoticeStrips());
   setHtmlIfChanged(banner, 'alertBanner', strips.join(''));
 }
 
@@ -6968,6 +6976,44 @@ function handleMobileCommand(cmd) {
   } catch (e) { reply({ success: false, error: e.message || String(e) }); }
 }
 
+// Avisos de segurança vindos do servidor do celular: tudo entra no histórico (e
+// segue pros destinos de e-mail/Telegram); pareamento e tentativas suspeitas
+// também ficam numa faixa na tela até alguém olhar.
+let mobileNotices = [];
+function handleMobileEvent(ev) {
+  const who = '"' + (ev.deviceName || 'aparelho') + '"';
+  let msg, detail, level = 'info', icon = '⚪', notice = false;
+  if (ev.type === 'paired') {
+    msg = 'Acesso pelo celular: ' + who + ' foi pareado'; level = 'high'; icon = '⚠️'; notice = true;
+    detail = 'Veio de ' + (ev.ip || 'um aparelho da rede') + '. Se não foi você, remova o aparelho em Configurações → Celular.';
+  } else if (ev.type === 'pair-locked') {
+    msg = 'Acesso pelo celular: tentativas de pareamento bloqueadas'; level = 'high'; icon = '⚠️'; notice = true;
+    detail = (ev.reason === 'code' ? 'O código foi invalidado por excesso de erros. ' : 'Aparelho bloqueado por alguns minutos. ') + 'Origem: ' + (ev.ip || 'desconhecida') + '.';
+  } else if (ev.type === 'revoked') {
+    msg = 'Acesso pelo celular: ' + who + ' foi removido'; detail = 'Esse aparelho não consegue mais ver o painel.';
+  } else if (ev.type === 'auto-off') {
+    msg = 'Acesso pelo celular: desligado automaticamente';
+    detail = 'O prazo de ' + (ev.hours || '') + ' h terminou. Ligue de novo em Configurações → Celular se precisar.';
+  } else return;
+  addEvent('app', 'PlayMonitor', icon, level, 'mobileAccess', msg, detail);
+  if (notice) { mobileNotices.push({ id: 'mn' + Date.now() + Math.random().toString(36).slice(2, 6), ts: Date.now(), msg, detail, deviceId: ev.type === 'paired' ? ev.deviceId : null }); renderAlertBanner(); }
+}
+function mobileNoticeStrips() {
+  return mobileNotices.map(n => '<div class="al-strip al-strip-high"><span class="al-strip-icon">' + eventIconSvg('⚠️', 'high') + '</span>'
+    + '<div class="al-strip-body"><div class="al-strip-msg">' + esc(n.msg) + '</div><div class="al-strip-det">' + esc(n.detail) + '</div></div>'
+    + '<span class="al-strip-ts">' + fmtEventTs(n.ts) + '</span>'
+    + (n.deviceId ? '<button type="button" class="btn btn-d" style="height:26px;font-size:11px" onclick="removeMobileFromNotice(\'' + n.id + '\')">Remover aparelho</button>' : '')
+    + '<button class="al-strip-x" onclick="dismissMobileNotice(\'' + n.id + '\')" title="Fui eu / dispensar">×</button></div>');
+}
+function dismissMobileNotice(id) { mobileNotices = mobileNotices.filter(n => n.id !== id); renderAlertBanner(); }
+async function removeMobileFromNotice(id) {
+  const n = mobileNotices.find(x => x.id === id);
+  if (!n || !window.mobileAPI) return;
+  await window.mobileAPI.revoke(n.deviceId);
+  dismissMobileNotice(id);
+  refreshMobilePanel();
+}
+
 function startMobileBridge() {
   if (!window.mobileAPI) return;
   window.updateAPI?.getAppVersion().then(v => { mobileAppVersion = v || ''; }).catch(() => {});
@@ -6975,6 +7021,7 @@ function startMobileBridge() {
   refresh();
   setInterval(refresh, 30 * 1000);
   window.mobileAPI.onCommand(handleMobileCommand);
+  window.mobileAPI.onEvent(handleMobileEvent);
   // Só publica enquanto o acesso estiver ligado: desligado, não gasta nada.
   setInterval(() => {
     if (!mobileEnabled) return;
@@ -7011,6 +7058,9 @@ async function refreshMobilePanel() {
     : s.listening
       ? `<span style="color:var(--good)">● Ativo na porta ${s.port}</span>`
       : '<span style="color:var(--crit)">● Ligado, mas não conseguiu iniciar (porta ocupada?). Troque a porta abaixo.</span>';
+  const autoSel = document.getElementById('mobileAutoOff');
+  if (document.activeElement !== autoSel) autoSel.value = String(s.autoOffHours || 0);
+  document.getElementById('mobileAutoOffInfo').textContent = s.enabled && s.autoOffAt ? 'Desliga em ' + fmtLeft(s.autoOffAt - Date.now()) + '.' : '';
   if (!s.enabled) return;
 
   const portInp = document.getElementById('mobilePortInp');
@@ -7037,6 +7087,12 @@ async function toggleMobileEnabled() {
   const res = await window.mobileAPI.setEnabled(on);
   if (!res.success) alert('Não foi possível ligar: ' + res.error);
   mobileEnabled = on && res.success;
+  refreshMobilePanel();
+}
+const fmtLeft = (ms) => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
+async function applyMobileAutoOff() {
+  const res = await window.mobileAPI.setAutoOff(document.getElementById('mobileAutoOff').value);
+  if (!res.success) alert(res.error);
   refreshMobilePanel();
 }
 async function newMobileCode() { await window.mobileAPI.newCode(); refreshMobilePanel(); }
