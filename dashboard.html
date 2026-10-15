@@ -4345,10 +4345,10 @@ function openMaintMenu(id, anchor) {
   let html = `<div class="maint-menu-hd">${icoWrench} Manutenção — ${esc(maintTargetName(id))}</div>`;
   if (inherited) {
     const t = maintTargetName(m.targetId);
-    html += `<div class="maint-menu-note">Já coberto pela manutenção de <b>${esc(t)}</b> até ${fmtMaintUntil(m.until)}.</div>`
+    html += `<div class="maint-menu-note">Já coberto pela manutenção de <b>${esc(t)}</b> até ${fmtMaintUntil(m.until, true)}.</div>`
       + `<button type="button" class="maint-opt maint-end" onclick="endMaintenance('${m.targetId}','manual');closeMaintMenu()">Encerrar a manutenção de ${esc(t)}</button>`;
   } else {
-    html += `<div class="maint-menu-note">Pausa e-mail/Telegram, sino e faixa de alertas${m ? ` — ativa até <b>${fmtMaintUntil(m.until)}</b>` : ''}. Ao acabar, o que continuar com problema avisa de novo.</div>`
+    html += `<div class="maint-menu-note">Pausa e-mail/Telegram, sino e faixa de alertas${m ? ` — ativa até <b>${fmtMaintUntil(m.until, true)}</b>` : ''}. Ao acabar, o que continuar com problema avisa de novo.</div>`
       + MAINT_DURATIONS.map(d => `<button type="button" class="maint-opt" onclick="startMaintenance('${id}',${d.h});closeMaintMenu()">${m ? 'Prorrogar por ' : ''}${d.label}</button>`).join('')
       + (m ? `<button type="button" class="maint-opt maint-end" onclick="endMaintenance('${id}','manual');closeMaintMenu()">Encerrar manutenção agora</button>` : '');
   }
@@ -6028,10 +6028,12 @@ function maintenanceActive(id) {
 }
 const isInMaintenance = id => !!maintenanceActive(id);
 
-function fmtMaintUntil(ts) {
+// Sempre com a data (o prazo pode cruzar a meia-noite ou durar dias). `long` = por extenso, pros avisos.
+function fmtMaintUntil(ts, long) {
   const d = new Date(ts);
   const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
+  if (long) return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })} às ${hm}`;
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
 }
 
 function startMaintenance(id, hours, by) {
@@ -6041,7 +6043,7 @@ function startMaintenance(id, hours, by) {
   // caminho normal (quem recebe nível informativo fica sabendo).
   const label = (MAINT_DURATIONS.find(d => d.h === hours) || {}).label || `${hours}h`;
   addEvent(id, name, '🔧', 'info', 'maintenance', `${name}: Em manutenção por ${label}`,
-    `Alertas pausados até ${fmtMaintUntil(until)}.${by ? ` Pedido por ${by}.` : ''}`);
+    `Alertas pausados até ${fmtMaintUntil(until, true)}.${by ? ` Pedido por ${by}.` : ''}`);
   maintenance[id] = { since: maintenance[id]?.since || Date.now(), until };
   saveMaintenance();
   updateBell(); renderAlertBanner(); renderAll();

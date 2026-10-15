@@ -273,12 +273,13 @@ function ago(ts) {
   return `há ${Math.round(s / 86400)} d`;
 }
 function hm(ts) { return new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+function untilShort(ts) { return new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + hm(ts); }
 function until(ts) {
   const d = new Date(ts), now = new Date();
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  if (d.toDateString() === now.toDateString()) return `hoje às ${hm(ts)}`;
-  if (d.toDateString() === tomorrow.toDateString()) return `amanhã às ${hm(ts)}`;
-  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hm(ts)}`;
+  const date = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const rel = d.toDateString() === now.toDateString() ? ' (hoje)' : d.toDateString() === tomorrow.toDateString() ? ' (amanhã)' : '';
+  return `${date}${rel} às ${hm(ts)}`;
 }
 function evTime(ts) {
   const d = new Date(ts);
@@ -421,7 +422,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet
 /* ── desenho ── */
 function maintPill(m) {
   if (!m) return '';
-  return `<span class="pill maint">${ico.wrenchSm} ${m.from ? 'Coberto: ' : 'Manutenção · '}até ${esc(hm(m.until))}</span>`;
+  return `<span class="pill maint">${ico.wrenchSm} ${m.from ? 'Coberto: ' : 'Manutenção · '}até ${esc(untilShort(m.until))}</span>`;
 }
 function wrenchBtn(id, name, m) {
   return `<button class="icon-btn${m && !m.from ? ' on' : ''}" data-maint="${esc(id)}" aria-label="Modo manutenção de ${esc(name)}">${ico.wrench}</button>`;
