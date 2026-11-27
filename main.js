@@ -407,6 +407,11 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js'),
+      // Sem isso, com a janela minimizada/escondida o Chromium segura os
+      // timers da tela (depois de 5 min, ~1 disparo por minuto): as leituras
+      // dos equipamentos, os alertas e o retrato do celular atrasavam -- o
+      // celular mostrava "Desktop parado". Monitor precisa rodar em segundo plano.
+      backgroundThrottling: false,
     },
     autoHideMenuBar: true,
     show: false,                // evita flash branco na abertura
