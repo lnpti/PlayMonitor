@@ -941,6 +941,17 @@ body.dragging-group *{cursor:grabbing!important}
                 <span style="font-size:11px;color:var(--muted)">segundos seguidos = alerta</span>
               </div>
             </div>
+            <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+              <div>
+                <div style="font-weight:600">Falta de energia no transmissor</div>
+                <div style="font-size:11px;color:var(--muted)">Quedas curtas ficam só no histórico.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font-size:11px;color:var(--muted)">Avisar depois de</span>
+                <input type="number" class="inp" id="mainsDelayInp" style="width:60px" min="0" max="120" onchange="updGlobalNum('mainsFaultDelayMin',this.value,5)">
+                <span style="font-size:11px;color:var(--muted)">minutos</span>
+              </div>
+            </div>
             <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
           </div>
           <div id="notifyBlock-creds">
@@ -3922,6 +3933,19 @@ function extractAudioLevel(stn, cur) {
   return Math.max(cur.left ?? 0, cur.right ?? 0);
 }
 
+// ── Falta de energia no transmissor (falha F-Vac) ──
+// Numa piscada de energia o transmissor vai pra bateria e volta em instantes.
+// Só avisa se durar; as curtas ficam apenas no histórico. Na volta a potência
+// leva um tempo pra subir, então os alertas de potência esperam também.
+const MAINS_FAULT_RE = /^F-?Vac$/i;
+const MAINS_PWR_HOLD_MS = 5 * 60 * 1000;
+const mainsOutage = {};    // stnId -> { since }
+const pwrHoldUntil = {};   // stnId -> até quando os alertas de potência esperam
+function mainsDelayMin() { return cfg.mainsFaultDelayMin ?? 5; }
+function powerAlertsOnHold(stn) {
+  return inPowerTransitionMargin(stn) || !!mainsOutage[stn.id] || Date.now() < (pwrHoldUntil[stn.id] || 0);
+}
+
 function evaluateStnRFAlerts(stn) {
   if (!live[stn.id]?.data) return; // sem dado novo (ex.: offline) — não mexe no estado dos alertas de RF
   if (!genAlertSt[stn.id]) genAlertSt[stn.id] = { pending:{}, active:{}, fetchFailCount:0, prevData:null };
@@ -3961,15 +3985,46 @@ function evaluateStnRFAlerts(stn) {
   const now0 = extract();
 
   // ── Falha reportada pelo próprio transmissor (sem debounce — já é o
-  // estado confirmado do equipamento, não uma leitura bruta ruidosa) ──
-  if (now0.fault) {
-    if (!gs.active.rfFault) {
-      gs.active.rfFault = true;
-      addEvent(stn.id, stn.name, '🚨', 'crit', 'rfFault', `${stnLabel}: FALHA NO TRANSMISSOR`, now0.fault);
+  // estado confirmado do equipamento, não uma leitura bruta ruidosa). A
+  // exceção é a falta de energia (F-Vac), que só avisa se durar. ──
+  const mainsFault = f => MAINS_FAULT_RE.test((f || '').trim());
+  if (mainsFault(now0.fault)) {
+    if (!mainsOutage[stn.id] && !gs.active.rfFault) {
+      mainsOutage[stn.id] = { since: Date.now() };
+      if (mainsDelayMin() > 0) addEvent(stn.id, stn.name, '🔋', 'info', 'mainsBlip', `${stnLabel}: Sem energia na rede — transmissor em bateria`,
+        `Só avisa se durar mais de ${mainsDelayMin()} min.`, { silent: true });
     }
-  } else if (gs.active.rfFault) {
-    gs.active.rfFault = false;
-    addEvent(stn.id, stn.name, '🟢', 'ok', 'rfFault', `${stnLabel}: Falha do transmissor resolvida`);
+    const outage = mainsOutage[stn.id];
+    if (outage && !gs.active.rfFault && !gs.pending.mainsFault) {
+      const fire = () => {
+        if (!mainsFault(extract().fault) || genAlertSt[stn.id].active.rfFault) return;
+        genAlertSt[stn.id].active.rfFault = true;
+        const mins = Math.round((Date.now() - outage.since) / 60000);
+        addEvent(stn.id, stn.name, '🚨', 'crit', 'rfFault', `${stnLabel}: FALTA DE ENERGIA NO TRANSMISSOR`,
+          mins >= 1 ? `Em bateria há ${mins} min (F-Vac).` : 'Operando em bateria (F-Vac).');
+      };
+      const wait = outage.since + mainsDelayMin() * 60000 - Date.now();
+      if (wait <= 0) fire(); else setPendingAlert(stn.id, 'mainsFault', wait, fire);
+    }
+  } else {
+    const outage = mainsOutage[stn.id];
+    if (outage) {
+      clearPendingAlert(stn.id, 'mainsFault');
+      delete mainsOutage[stn.id];
+      pwrHoldUntil[stn.id] = Date.now() + MAINS_PWR_HOLD_MS;
+      const mins = Math.max(1, Math.round((Date.now() - outage.since) / 60000));
+      if (!gs.active.rfFault && !now0.fault) addEvent(stn.id, stn.name, '🟢', 'ok', 'mainsBlip', `${stnLabel}: Energia voltou`,
+        `Ficou cerca de ${mins} min em bateria.`, { silent: true });
+    }
+    if (now0.fault) {
+      if (!gs.active.rfFault) {
+        gs.active.rfFault = true;
+        addEvent(stn.id, stn.name, '🚨', 'crit', 'rfFault', `${stnLabel}: FALHA NO TRANSMISSOR`, now0.fault);
+      }
+    } else if (gs.active.rfFault) {
+      gs.active.rfFault = false;
+      addEvent(stn.id, stn.name, '🟢', 'ok', 'rfFault', `${stnLabel}: ${outage ? 'Energia voltou' : 'Falha do transmissor resolvida'}`);
+    }
   }
 
   // ── VSWR alto (aviso >1.5, crítico >2.0 — mesmos limiares já usados na cor visual) ──
@@ -4041,12 +4096,12 @@ function evaluateStnRFAlerts(stn) {
 
   // Alertas de potência (alta e baixa) ficam suspensos em volta da troca
   // diurno/noturno -- ver PWR_TRANSITION_MARGIN_MIN.
-  if (!inPowerTransitionMargin(stn)) {
+  if (!powerAlertsOnHold(stn)) {
     // ── Potência acima do alvo (>115% — nunca alerta por potência baixa, ver comentário no topo) ──
     if (now0.pwrPct != null && now0.pwrPct > 115) {
       if (!gs.pending.pwrHigh && !gs.active.pwrHigh)
         setPendingAlert(stn.id, 'pwrHigh', ALERT_DELAYS.pwrHigh, () => {
-          if (inPowerTransitionMargin(stn)) return; // entrou na margem enquanto o debounce corria
+          if (powerAlertsOnHold(stn)) return; // entrou em espera enquanto o debounce corria
           const cur = extract();
           if (cur.pwrPct != null && cur.pwrPct > 115) {
             genAlertSt[stn.id].active.pwrHigh = true;
@@ -4066,12 +4121,12 @@ function evaluateStnRFAlerts(stn) {
   // ── Potência abaixo do limiar (diurno ou noturno, conforme a janela
   // configurada — nunca "sem alertar de vez", só um limiar mais baixo).
   // Dentro da margem de transição não avalia (ver PWR_TRANSITION_MARGIN_MIN). ──
-  if (!inPowerTransitionMargin(stn)) {
+  if (!powerAlertsOnHold(stn)) {
     const pwrLowThreshold = currentPwrLowThreshold(stn);
     if (now0.pwrPct != null && now0.pwrPct < pwrLowThreshold) {
       if (!gs.pending.pwrLow && !gs.active.pwrLow)
         setPendingAlert(stn.id, 'pwrLow', ALERT_DELAYS.pwrLow, () => {
-          if (inPowerTransitionMargin(stn)) return; // entrou na margem enquanto o debounce corria
+          if (powerAlertsOnHold(stn)) return; // entrou em espera enquanto o debounce corria
           const cur = extract();
           const thr = currentPwrLowThreshold(stn);
           if (cur.pwrPct != null && cur.pwrPct < thr) {
@@ -5478,6 +5533,8 @@ function renderStnList() {
   if (audioThrInp) audioThrInp.value = audioSilenceThresholdPct();
   const audioDelayInp = document.getElementById('audioSilenceDelayInp');
   if (audioDelayInp) audioDelayInp.value = cfg.audioSilenceDelaySec ?? 90;
+  const mainsInp = document.getElementById('mainsDelayInp');
+  if (mainsInp) mainsInp.value = cfg.mainsFaultDelayMin ?? 5;
   renderNotifyGlobalFields();
   renderCfgSideNav();
   const groupsToShow = cfgSelectedGroup ? cfg.groups.filter(gr => gr.id === cfgSelectedGroup) : cfg.groups;
@@ -6086,7 +6143,7 @@ function checkMaintenanceExpiry() {
   for (const id of Object.keys(maintenance)) if (maintenance[id].until <= now) endMaintenance(id, 'expirou');
 }
 
-function addEvent(genId, genName, icon, level, condKey, msg, detail) {
+function addEvent(genId, genName, icon, level, condKey, msg, detail, opts) {
   const ts = Date.now();
   const id = `${ts}-${Math.random().toString(36).slice(2,7)}`;
   const inMaint = isInMaintenance(genId);
@@ -6098,7 +6155,8 @@ function addEvent(genId, genName, icon, level, condKey, msg, detail) {
   updateBell();
   renderAlertBanner();
   if (document.getElementById('alertLogModal')?.classList.contains('open')) renderAlertLogBody();
-  if (!inMaint) notifyGroupOfEvent(genId, level, condKey, msg, detail, ts);
+  // opts.silent: só registra no histórico, sem e-mail/Telegram
+  if (!inMaint && !opts?.silent) notifyGroupOfEvent(genId, level, condKey, msg, detail, ts);
 }
 
 /* ── Notificações por e-mail (SMTP) e Telegram, por grupo/local ── */
@@ -6121,7 +6179,7 @@ const NOTIFY_ALL_CATEGORIES = ['transmitter','generator','streaming'];
 // escolhe receber ou não. streamDown/stnOffline são específicos; qualquer
 // outro condKey (inclusive null, usado nos eventos de comando manual e
 // "sistema normal") vem de gerador.
-const TRANSMITTER_COND_KEYS = new Set(['stnOffline', 'rfFault', 'vswrHigh', 'tempHigh', 'pwrHigh', 'pwrLow', 'audioSilence']);
+const TRANSMITTER_COND_KEYS = new Set(['stnOffline', 'rfFault', 'vswrHigh', 'tempHigh', 'pwrHigh', 'pwrLow', 'audioSilence', 'mainsBlip']);
 function eventCategory(condKey) {
   if (condKey === 'streamDown') return 'streaming';
   if (TRANSMITTER_COND_KEYS.has(condKey)) return 'transmitter';
