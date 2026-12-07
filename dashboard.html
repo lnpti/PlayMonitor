@@ -943,8 +943,8 @@ body.dragging-group *{cursor:grabbing!important}
             </div>
             <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
               <div>
-                <div style="font-weight:600">Falta de energia no transmissor</div>
-                <div style="font-size:11px;color:var(--muted)">Quedas curtas ficam só no histórico.</div>
+                <div style="font-weight:600">Energia e bateria do transmissor</div>
+                <div style="font-size:11px;color:var(--muted)">F-Vac e F-BATCh curtos ficam só no histórico.</div>
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <span style="font-size:11px;color:var(--muted)">Avisar depois de</span>
@@ -3933,17 +3933,33 @@ function extractAudioLevel(stn, cur) {
   return Math.max(cur.left ?? 0, cur.right ?? 0);
 }
 
-// ── Falta de energia no transmissor (falha F-Vac) ──
+// ── Energia e bateria do transmissor (falhas F-Vac e F-BATCh) ──
 // Numa piscada de energia o transmissor vai pra bateria e volta em instantes.
 // Só avisa se durar; as curtas ficam apenas no histórico. Na volta a potência
 // leva um tempo pra subir, então os alertas de potência esperam também.
-const MAINS_FAULT_RE = /^F-?Vac$/i;
 const MAINS_PWR_HOLD_MS = 5 * 60 * 1000;
-const mainsOutage = {};    // stnId -> { since }
+const mainsOutage = {};    // stnId -> { since, kind: 'vac' | 'bat' }
+// F-Vac = sem energia na rede. F-BATCh = alarme de bateria/carregador (significado
+// não confirmado pelo fabricante: por isso só atrasa, nunca é descartado).
+const SUPPLY_TEXTS = {
+  vac: { blip: 'Sem energia na rede — transmissor em bateria', alert: 'FALTA DE ENERGIA NO TRANSMISSOR', back: 'Energia voltou',
+         detail: m => m >= 1 ? `Em bateria há ${m} min (F-Vac).` : 'Operando em bateria (F-Vac).', lasted: m => `Ficou cerca de ${m} min em bateria.` },
+  bat: { blip: 'Alarme de bateria (F-BATCh)', alert: 'ALARME DE BATERIA NO TRANSMISSOR', back: 'Alarme de bateria resolvido',
+         detail: m => (m >= 1 ? `F-BATCh há ${m} min.` : 'F-BATCh.') + ' Verifique a bateria e o carregador.', lasted: m => `Durou cerca de ${m} min.` },
+};
+// 'vac' | 'bat' se a falha for SÓ de energia/bateria; null se houver qualquer outra junto.
+function supplyFaultKind(fault) {
+  const codes = (fault || '').trim().split(/[\s,;|+\/]+/).filter(Boolean);
+  if (!codes.length || !codes.every(c => /^F-?(Vac|BATCh)$/i.test(c))) return null;
+  return codes.some(c => /vac$/i.test(c)) ? 'vac' : 'bat';
+}
 const pwrHoldUntil = {};   // stnId -> até quando os alertas de potência esperam
 function mainsDelayMin() { return cfg.mainsFaultDelayMin ?? 5; }
 function powerAlertsOnHold(stn) {
-  return inPowerTransitionMargin(stn) || !!mainsOutage[stn.id] || Date.now() < (pwrHoldUntil[stn.id] || 0);
+  const o = mainsOutage[stn.id];
+  // Um alarme de bateria já avisado pode durar dias: não pode calar a potência junto.
+  const outageHolds = !!o && (o.kind === 'vac' || !genAlertSt[stn.id]?.active.rfFault);
+  return inPowerTransitionMargin(stn) || outageHolds || Date.now() < (pwrHoldUntil[stn.id] || 0);
 }
 
 function evaluateStnRFAlerts(stn) {
@@ -3986,22 +4002,22 @@ function evaluateStnRFAlerts(stn) {
 
   // ── Falha reportada pelo próprio transmissor (sem debounce — já é o
   // estado confirmado do equipamento, não uma leitura bruta ruidosa). A
-  // exceção é a falta de energia (F-Vac), que só avisa se durar. ──
-  const mainsFault = f => MAINS_FAULT_RE.test((f || '').trim());
-  if (mainsFault(now0.fault)) {
+  // exceção são as de energia/bateria, que só avisam se durarem. ──
+  const supply = supplyFaultKind(now0.fault);
+  if (supply) {
     if (!mainsOutage[stn.id] && !gs.active.rfFault) {
-      mainsOutage[stn.id] = { since: Date.now() };
-      if (mainsDelayMin() > 0) addEvent(stn.id, stn.name, '🔋', 'info', 'mainsBlip', `${stnLabel}: Sem energia na rede — transmissor em bateria`,
+      mainsOutage[stn.id] = { since: Date.now(), kind: supply };
+      if (mainsDelayMin() > 0) addEvent(stn.id, stn.name, '🔋', 'info', 'mainsBlip', `${stnLabel}: ${SUPPLY_TEXTS[supply].blip}`,
         `Só avisa se durar mais de ${mainsDelayMin()} min.`, { silent: true });
     }
     const outage = mainsOutage[stn.id];
+    if (outage && supply === 'vac') outage.kind = 'vac';
     if (outage && !gs.active.rfFault && !gs.pending.mainsFault) {
       const fire = () => {
-        if (!mainsFault(extract().fault) || genAlertSt[stn.id].active.rfFault) return;
+        if (!supplyFaultKind(extract().fault) || genAlertSt[stn.id].active.rfFault) return;
         genAlertSt[stn.id].active.rfFault = true;
-        const mins = Math.round((Date.now() - outage.since) / 60000);
-        addEvent(stn.id, stn.name, '🚨', 'crit', 'rfFault', `${stnLabel}: FALTA DE ENERGIA NO TRANSMISSOR`,
-          mins >= 1 ? `Em bateria há ${mins} min (F-Vac).` : 'Operando em bateria (F-Vac).');
+        const t = SUPPLY_TEXTS[outage.kind];
+        addEvent(stn.id, stn.name, '🚨', 'crit', 'rfFault', `${stnLabel}: ${t.alert}`, t.detail(Math.round((Date.now() - outage.since) / 60000)));
       };
       const wait = outage.since + mainsDelayMin() * 60000 - Date.now();
       if (wait <= 0) fire(); else setPendingAlert(stn.id, 'mainsFault', wait, fire);
@@ -4011,10 +4027,11 @@ function evaluateStnRFAlerts(stn) {
     if (outage) {
       clearPendingAlert(stn.id, 'mainsFault');
       delete mainsOutage[stn.id];
-      pwrHoldUntil[stn.id] = Date.now() + MAINS_PWR_HOLD_MS;
+      // espera a potência subir -- menos depois de um alarme de bateria longo, que não derrubou nada
+      if (outage.kind === 'vac' || !gs.active.rfFault) pwrHoldUntil[stn.id] = Date.now() + MAINS_PWR_HOLD_MS;
       const mins = Math.max(1, Math.round((Date.now() - outage.since) / 60000));
-      if (!gs.active.rfFault && !now0.fault) addEvent(stn.id, stn.name, '🟢', 'ok', 'mainsBlip', `${stnLabel}: Energia voltou`,
-        `Ficou cerca de ${mins} min em bateria.`, { silent: true });
+      if (!gs.active.rfFault && !now0.fault) addEvent(stn.id, stn.name, '🟢', 'ok', 'mainsBlip', `${stnLabel}: ${SUPPLY_TEXTS[outage.kind].back}`,
+        SUPPLY_TEXTS[outage.kind].lasted(mins), { silent: true });
     }
     if (now0.fault) {
       if (!gs.active.rfFault) {
@@ -4023,7 +4040,7 @@ function evaluateStnRFAlerts(stn) {
       }
     } else if (gs.active.rfFault) {
       gs.active.rfFault = false;
-      addEvent(stn.id, stn.name, '🟢', 'ok', 'rfFault', `${stnLabel}: ${outage ? 'Energia voltou' : 'Falha do transmissor resolvida'}`);
+      addEvent(stn.id, stn.name, '🟢', 'ok', 'rfFault', `${stnLabel}: ${outage ? SUPPLY_TEXTS[outage.kind].back : 'Falha do transmissor resolvida'}`);
     }
   }
 
