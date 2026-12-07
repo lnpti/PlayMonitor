@@ -3872,14 +3872,12 @@ function currentPwrLowThreshold(stn) {
   return isInNightPowerWindow(stn) ? (stn.pwrNightLowPct ?? 50) : (stn.pwrDayLowPct ?? 75);
 }
 
-// Relógio do transmissor não bate certinho com o do PC, e a potência em si
-// leva uns minutos pra subir/descer depois do horário programado — nesses
-// poucos minutos ao redor da troca, o valor lido pode estar "no meio do
-// caminho" e cair abaixo do limiar errado (ex.: já entrou no horário
-// diurno mas a potência ainda não terminou de subir). Por isso, dentro da
-// margem, o alerta de potência baixa simplesmente não é avaliado — nem
-// disparado, nem "recuperado" — até a poeira baixar.
-const PWR_TRANSITION_MARGIN_MIN = 3;
+// Relógio do transmissor não bate certinho com o do PC, o ajuste de potência
+// pode ser feito um pouco antes ou depois do horário configurado e a potência
+// leva um tempo pra subir/descer. Por isso, de 15 min antes a 15 min depois de
+// cada troca, os alertas de potência (baixa E alta) não são avaliados -- nem
+// disparados, nem "recuperados". Falha, VSWR, temperatura etc. seguem normais.
+const PWR_TRANSITION_MARGIN_MIN = 15;
 function inPowerTransitionMargin(stn) {
   if (!stn.nightPowerReduction) return false;
   const start = nightPowerStartMin(stn);
@@ -4041,30 +4039,33 @@ function evaluateStnRFAlerts(stn) {
     }
   }
 
-  // ── Potência acima do alvo (>115% — nunca alerta por potência baixa, ver comentário no topo) ──
-  if (now0.pwrPct != null && now0.pwrPct > 115) {
-    if (!gs.pending.pwrHigh && !gs.active.pwrHigh)
-      setPendingAlert(stn.id, 'pwrHigh', ALERT_DELAYS.pwrHigh, () => {
-        const cur = extract();
-        if (cur.pwrPct != null && cur.pwrPct > 115) {
-          genAlertSt[stn.id].active.pwrHigh = true;
-          addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrHigh', `${stnLabel}: POTÊNCIA ACIMA DO ALVO — ${fmtPwr(cur.pwrPct, cur.pwrKw)}`,
-            'Verifique calibração ou o alvo de potência configurado.');
-        }
-      });
-  } else {
-    clearPendingAlert(stn.id, 'pwrHigh');
-    if (gs.active.pwrHigh) {
-      gs.active.pwrHigh = false;
-      addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrHigh', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${fmtPwr(now0.pwrPct, now0.pwrKw)}`:''));
+  // Alertas de potência (alta e baixa) ficam suspensos em volta da troca
+  // diurno/noturno -- ver PWR_TRANSITION_MARGIN_MIN.
+  if (!inPowerTransitionMargin(stn)) {
+    // ── Potência acima do alvo (>115% — nunca alerta por potência baixa, ver comentário no topo) ──
+    if (now0.pwrPct != null && now0.pwrPct > 115) {
+      if (!gs.pending.pwrHigh && !gs.active.pwrHigh)
+        setPendingAlert(stn.id, 'pwrHigh', ALERT_DELAYS.pwrHigh, () => {
+          if (inPowerTransitionMargin(stn)) return; // entrou na margem enquanto o debounce corria
+          const cur = extract();
+          if (cur.pwrPct != null && cur.pwrPct > 115) {
+            genAlertSt[stn.id].active.pwrHigh = true;
+            addEvent(stn.id, stn.name, '⚠️', 'high', 'pwrHigh', `${stnLabel}: POTÊNCIA ACIMA DO ALVO — ${fmtPwr(cur.pwrPct, cur.pwrKw)}`,
+              'Verifique calibração ou o alvo de potência configurado.');
+          }
+        });
+    } else {
+      clearPendingAlert(stn.id, 'pwrHigh');
+      if (gs.active.pwrHigh) {
+        gs.active.pwrHigh = false;
+        addEvent(stn.id, stn.name, '🟢', 'ok', 'pwrHigh', `${stnLabel}: Potência normalizada` + (now0.pwrPct!=null?` — ${fmtPwr(now0.pwrPct, now0.pwrKw)}`:''));
+      }
     }
   }
 
   // ── Potência abaixo do limiar (diurno ou noturno, conforme a janela
   // configurada — nunca "sem alertar de vez", só um limiar mais baixo).
-  // Dentro da margem de transição (±3min do horário de entrada/saída da
-  // redução noturna) não avalia nada — nem dispara, nem "recupera" — pra
-  // não confundir o tempo de rampa da potência com uma falha de verdade. ──
+  // Dentro da margem de transição não avalia (ver PWR_TRANSITION_MARGIN_MIN). ──
   if (!inPowerTransitionMargin(stn)) {
     const pwrLowThreshold = currentPwrLowThreshold(stn);
     if (now0.pwrPct != null && now0.pwrPct < pwrLowThreshold) {
@@ -5067,6 +5068,7 @@ function stnRowHtml(s, gId) {
             <span style="font-size:11px;color:var(--muted)">, alertar abaixo de</span>
             <input type="number" class="inp" style="width:60px" min="1" max="100" value="${s.pwrNightLowPct ?? 50}" onchange="updStn('${s.id}','pwrNightLowPct',+this.value)">
             <span style="font-size:11px;color:var(--muted)">%</span>
+            <div style="flex-basis:100%;font-size:10px;color:var(--muted)">Sem avisos de potência ${PWR_TRANSITION_MARGIN_MIN} min antes e depois de cada troca.</div>
             ` : ''}
           </div>
         </div>
