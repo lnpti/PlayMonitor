@@ -7,6 +7,37 @@ const nodemailer = require('nodemailer');
 const snmp = require('net-snmp');
 const recovery = require('./recovery');
 const { createMobileServer, makeCommandBridge, registerMobileIpc } = require('./mobile-server');
+const { execFile } = require('child_process');
+const svc = require('./service-mode');
+
+// Modo serviço: o mesmo app, iniciado pelo serviço do Windows, sem ninguém
+// logado. Roda escondido, com os dados numa pasta própria (a conta do serviço
+// não enxerga o perfil da pessoa) e sai assim que a pessoa abre o app.
+const ENGINE = process.argv.includes('--service-engine');
+if (ENGINE) {
+  const engineDir = path.join(svc.sharedDir(), 'engine');
+  try { fs.mkdirSync(engineDir, { recursive: true }); } catch (e) {}
+  app.setPath('userData', engineDir);
+  app.disableHardwareAcceleration();   // sem tela/GPU na sessão do serviço
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// O motor roda sem tela nem console: o que acontece com ele fica em engine.log
+// (na pasta comum do serviço), pra dar pra entender se não subir.
+function engineLog(msg) {
+  if (!ENGINE) return;
+  try {
+    const f = path.join(svc.sharedDir(), 'engine.log');
+    try { if (fs.statSync(f).size > 512 * 1024) fs.renameSync(f, f + '.old'); } catch (e) {}
+    fs.appendFileSync(f, new Date().toISOString() + ' ' + msg + '\n');
+  } catch (e) {}
+}
+if (ENGINE) {
+  engineLog('motor iniciando; dados em ' + app.getPath('userData'));
+  process.on('uncaughtException', (e) => engineLog('erro não tratado: ' + (e && e.stack || e)));
+  process.on('unhandledRejection', (e) => engineLog('promessa rejeitada: ' + (e && e.stack || e)));
+  app.on('child-process-gone', (ev, d) => engineLog('processo interno caiu: ' + JSON.stringify(d)));
+}
 
 let mainWindow = null;
 let tray = null;
@@ -51,8 +82,12 @@ function createTray() {
 
 recovery.registerIpc(ipcMain);
 
-// Acesso pelo celular (desligado até a pessoa ligar em Configurações > Celular)
-const mobile = createMobileServer({
+// Acesso pelo celular (desligado até a pessoa ligar em Configurações > Celular).
+// Criado só depois da inicialização (initMobile): no modo serviço, as
+// configurações do celular chegam pelo bastão antes de ele nascer.
+let mobile = null;
+function initMobile() {
+mobile = createMobileServer({
   dataDir: app.getPath('userData'),
   staticDir: path.join(__dirname, 'mobile'),
   getVersion: () => app.getVersion(),
@@ -63,7 +98,7 @@ const mobile = createMobileServer({
   // assim aparecem mesmo com o app minimizado.
   onEvent: (ev) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mobile-event', ev);
-    if ((ev.type === 'paired' || ev.type === 'pair-locked') && Notification.isSupported()) {
+    if (!ENGINE && (ev.type === 'paired' || ev.type === 'pair-locked') && Notification.isSupported()) {
       new Notification({
         title: ev.type === 'paired' ? 'PlayMonitor: celular pareado' : 'PlayMonitor: tentativas de pareamento',
         body: ev.type === 'paired'
@@ -74,6 +109,7 @@ const mobile = createMobileServer({
   },
 });
 registerMobileIpc(ipcMain, mobile);
+}
 
 // ── Alertas por e-mail (SMTP) ──
 // Envio via main process porque SMTP não é HTTP — a tela não consegue fazer
@@ -419,7 +455,8 @@ ipcMain.handle('backup-open-folder', async () => {
   }
 });
 
-function createWindow() {
+let dashboardLoaded = false;
+function createWindow(seed) {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 880,
@@ -449,30 +486,43 @@ function createWindow() {
   // Limpa só o cache HTTP (nunca localStorage/config) antes de carregar —
   // sem isso, o Chromium às vezes serve uma cópia em cache do dashboard.html
   // mesmo depois de editado, mesmo reabrindo o app do zero.
-  mainWindow.webContents.session.clearCache().finally(() => {
-    mainWindow.loadFile('dashboard.html');
+  mainWindow.webContents.on('did-fail-load', (e, code, desc, url) => engineLog('falha ao carregar ' + url + ': ' + code + ' ' + desc));
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (/dashboard\.html/.test(mainWindow.webContents.getURL())) { dashboardLoaded = true; engineLog('tela carregada'); }
   });
+  mainWindow.webContents.session.clearCache().finally(() => loadDashboard(seed));
 
   // Aberto pelo Windows no login com "iniciar escondido": fica só na bandeja.
   // Sem o ícone da bandeja não dá pra reabrir, então só esconde se ele existe.
   const startHidden = recovery.launchedHidden() && !!tray;
   mainWindow.once('ready-to-show', () => {
-    if (!startHidden) mainWindow.show();
+    if (!startHidden && !ENGINE) mainWindow.show();
   });
 
   // "Rodar em segundo plano": fechar a janela só esconde -- o monitoramento, os
   // alertas e o acesso pelo celular continuam. Saída de verdade: bandeja > Sair.
   let hintedTray = false;
   mainWindow.on('close', (e) => {
-    if (quitting || !tray || !recovery.readSettings().runInBackground) return;
-    e.preventDefault();
-    mainWindow.hide();
-    if (!hintedTray && Notification.isSupported()) {
-      hintedTray = true;
-      new Notification({
-        title: 'PlayMonitor continua rodando',
-        body: 'A janela foi para a bandeja do Windows (perto do relógio). Para sair de vez: clique com o botão direito no ícone › Sair.',
-      }).show();
+    if (!ENGINE && !quitting && tray && recovery.readSettings().runInBackground) {
+      e.preventDefault();
+      mainWindow.hide();
+      if (!hintedTray && Notification.isSupported()) {
+        hintedTray = true;
+        new Notification({
+          title: 'PlayMonitor continua rodando',
+          body: 'A janela foi para a bandeja do Windows (perto do relógio). Para sair de vez: clique com o botão direito no ícone › Sair.',
+        }).show();
+      }
+      return;
+    }
+    // Saindo de verdade com o serviço instalado: antes de fechar, passa o
+    // estado (configuração e histórico) pro outro lado continuar de onde parou.
+    if (!serviceDumped && dashboardLoaded && svc.serviceConfigured()) {
+      e.preventDefault();
+      serviceDumped = true;
+      Promise.race([dumpBaton(), sleep(4000)]).finally(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+      });
     }
   });
   // Logoff/desligamento do Windows não pode ser seguro pela janela escondida.
@@ -488,6 +538,164 @@ function createWindow() {
     mainWindow = null;
   });
 }
+
+/* ── Serviço do Windows ──
+   Ver service-mode.js. Aqui: passar o "bastão" (configuração + histórico) entre
+   o app e o motor do serviço, e instalar/remover o serviço (pede administrador). */
+let serviceDumped = false;
+let booting = true;   // durante a inicialização (tela de espera) fechar uma janela não pode encerrar o app
+
+async function loadDashboard(seed) {
+  try {
+    if (seed && Object.keys(seed).length) {
+      // O localStorage de arquivos file:// é compartilhado entre páginas do app:
+      // grava o que veio do outro lado antes da tela ler a configuração.
+      await mainWindow.loadFile('seed.html');
+      await mainWindow.webContents.executeJavaScript(
+        '(() => { const e = ' + JSON.stringify(seed) + '; for (const k of Object.keys(e)) localStorage.setItem(k, e[k]); return true; })()');
+    }
+  } catch (e) { console.error('[service] não importou o estado:', e.message); }
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadFile('dashboard.html');
+}
+
+async function dumpBaton(force) {
+  if (!dashboardLoaded || !mainWindow || mainWindow.isDestroyed()) return;
+  if (!force && !svc.serviceConfigured()) return;
+  const cfgLine = ENGINE
+    ? 'delete o[SK];'   // no motor a configuração está cifrada com a conta do serviço: não serve ao app
+    : "try { if (typeof cfg !== 'undefined' && cfg) o[SK] = JSON.stringify(cfg); } catch (e) {}";   // no app, em texto puro (o motor não decifra a conta da pessoa)
+  try {
+    const entries = await mainWindow.webContents.executeJavaScript(
+      '(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } ' + cfgLine + ' return o; })()');
+    if (!entries || !Object.keys(entries).length) return;
+    svc.writeBaton(ENGINE ? 'engine' : 'gui', entries, svc.collectFiles(app.getPath('userData')));
+  } catch (e) { console.error('[service] não gravou o estado:', e.message); }
+}
+
+// Antes de abrir: se o motor do serviço está monitorando, espera ele sair (o
+// serviço o encerra ao ver o app aberto) e pega o histórico que ele juntou.
+async function guiBoot() {
+  if (!svc.serviceConfigured()) return null;
+  svc.markGui();
+  if (svc.engineAlive()) {
+    const splash = new BrowserWindow({ width: 440, height: 150, frame: false, resizable: false, alwaysOnTop: true, backgroundColor: '#060E1A', icon: path.join(__dirname, 'PlayMonitor.png') });
+    splash.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+      '<body style="margin:0;background:#060E1A;color:#e8eef7;font:15px Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center">' +
+      '<div>PlayMonitor<br><span style="color:#8ea3bd;font-size:12px">Assumindo o monitoramento do serviço…</span></div>'));
+    const t0 = Date.now();
+    while (svc.engineAlive() && Date.now() - t0 < 35000) { svc.markGui(); await sleep(400); }
+    if (!splash.isDestroyed()) splash.destroy();
+  }
+  const b = svc.readBaton();
+  if (b && b.writer === 'engine') {
+    svc.restoreFiles(app.getPath('userData'), b.files);
+    return { seed: svc.entriesForGui(b) };
+  }
+  return null;
+}
+
+// O motor pega a configuração e o histórico que o app deixou.
+function engineBoot() {
+  if (svc.engineShouldStop()) return false;   // já tem app aberto (ou instalação em curso): nem começa
+  svc.markEngine();
+  const b = svc.readBaton();
+  if (b && b.writer === 'gui') {
+    svc.restoreFiles(app.getPath('userData'), b.files);
+    return { seed: svc.entriesForEngine(b) };
+  }
+  return {};
+}
+
+function requestQuit() {
+  quitting = true;
+  app.quit();
+  setTimeout(() => app.exit(0), 10000).unref();
+}
+
+function startServiceTimers() {
+  if (ENGINE) {
+    setInterval(() => {
+      svc.markEngine();
+      if (svc.engineShouldStop() || !svc.serviceConfigured()) requestQuit();
+    }, 2000);
+  } else {
+    setInterval(() => { if (svc.serviceConfigured()) svc.markGui(); }, 5000);
+  }
+  // Estado passado logo no começo (marca "quem escreveu por último") e depois a cada minuto.
+  setTimeout(() => dumpBaton(), 8000);
+  setInterval(() => dumpBaton(), 60 * 1000);
+}
+
+let touchTimer = null;
+ipcMain.on('service-touch', () => {
+  clearTimeout(touchTimer);
+  touchTimer = setTimeout(() => dumpBaton(), 2000);
+});
+
+function hostExe() {
+  return app.isPackaged ? path.join(process.resourcesPath, 'service', 'PlayMonitorService.exe') : path.join(__dirname, 'service', 'PlayMonitorService.exe');
+}
+// Caminho completo: o PATH pode ter outro "whoami"/"sc" na frente (ex.: Git Bash).
+const sys32 = (exe) => path.join(process.env.WINDIR || 'C:\\Windows', 'System32', exe);
+const execP = (file, args) => new Promise(res => execFile(file, args, { windowsHide: true, timeout: 20000 }, (err, stdout, stderr) => res({ err, stdout: String(stdout || ''), stderr: String(stderr || '') })));
+async function queryService(name) {
+  const r = await execP(sys32('sc.exe'), ['query', name]);
+  if (/1060/.test(r.stdout + r.stderr)) return 'absent';
+  const m = /STATE\s*:\s*\d+\s+(\w+)/.exec(r.stdout);
+  if (!m) return r.err ? 'absent' : 'unknown';
+  return m[1] === 'RUNNING' ? 'running' : m[1] === 'STOPPED' ? 'stopped' : m[1].toLowerCase();
+}
+async function currentUserSid() {
+  const r = await execP(sys32('whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
+  const m = /"(S-1-[\d-]+)"/.exec(r.stdout);
+  return m ? m[1] : '';
+}
+// Roda o programa do serviço como administrador (o Windows mostra o aviso de
+// permissão) e devolve o que ele escreveu no arquivo de resultado.
+function runElevated(args) {
+  const resultFile = path.join(app.getPath('temp'), 'playmonitor-svc-' + Date.now() + '.txt');
+  const quote = (a) => '"' + String(a).replace(/"/g, '\\"') + '"';
+  const argLine = args.concat(['--result', resultFile]).map(quote).join(' ').replace(/'/g, "''");
+  const exe = hostExe().replace(/'/g, "''");
+  const ps = "try { $p = Start-Process -FilePath '" + exe + "' -ArgumentList '" + argLine + "' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode } catch { exit 1223 }";
+  return new Promise(res => {
+    execFile(sys32('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, timeout: 180000 }, (err) => {
+      let text = '';
+      try { text = fs.readFileSync(resultFile, 'utf8').trim(); fs.unlinkSync(resultFile); } catch (e) {}
+      const code = err ? (err.code || 1) : 0;
+      if (code === 1223) return res({ success: false, error: 'Permissão de administrador negada ou cancelada.' });
+      if (text.startsWith('OK')) return res({ success: true });
+      res({ success: false, error: text.replace(/^ERRO:\s*/, '') || 'O instalador do serviço não respondeu (código ' + code + ').' });
+    });
+  });
+}
+const serviceAvailable = () => app.isPackaged || !!process.env.PLAYMONITOR_ALLOW_DEV_SERVICE;
+
+ipcMain.handle('service-status', async () => {
+  const name = svc.serviceName();
+  let state = 'absent';
+  if (svc.serviceConfigured()) state = await queryService(name);
+  return { available: serviceAvailable(), installed: state !== 'absent', state, engineActive: svc.engineAlive(), name };
+});
+ipcMain.handle('service-install', async () => {
+  if (!serviceAvailable()) return { success: false, error: 'Só funciona no app instalado.' };
+  if (!fs.existsSync(hostExe())) return { success: false, error: 'Programa do serviço não encontrado: ' + hostExe() };
+  const name = process.env.PLAYMONITOR_SERVICE_NAME || svc.DEFAULT_SERVICE_NAME;
+  // Antes de instalar: avisa que há app aberto (o motor não deve subir em
+  // paralelo) e deixa o bastão pronto com a configuração atual.
+  svc.markGui();
+  await dumpBaton(true);
+  const args = ['install', '--name', name, '--shared', svc.sharedDir(), '--app', process.execPath, '--user-sid', await currentUserSid()];
+  if (!app.isPackaged) args.push('--app-arg', app.getAppPath());
+  const r = await runElevated(args);
+  if (r.success) { svc.markGui(); await dumpBaton(); }
+  return r;
+});
+ipcMain.handle('service-uninstall', async () => {
+  if (!serviceAvailable()) return { success: false, error: 'Só funciona no app instalado.' };
+  const cfg = svc.serviceConfig() || {};
+  return runElevated(['uninstall', '--name', cfg.serviceName || svc.serviceName(), '--shared', svc.sharedDir()]);
+});
 
 // ── Atualização automática (GitHub Releases) ──
 // Baixa a atualização em segundo plano assim que detecta uma versão nova
@@ -534,37 +742,49 @@ ipcMain.handle('get-app-version', () => app.getVersion());
 
 ipcMain.handle('restart-and-install', () => autoUpdater.quitAndInstall());
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!gotLock) return;
-  createTray();
-  createWindow();
+  if (!ENGINE) createTray();
+  let boot;
+  try { boot = ENGINE ? engineBoot() : await guiBoot(); }
+  catch (e) { console.error('[service] inicialização:', e.message); boot = null; }
+  if (boot === false) { engineLog('sem motivo pra subir (app aberto ou pausa); saindo'); app.exit(0); return; }   // motor sem motivo pra subir
+  engineLog('pronto; abrindo a tela escondida');
+  initMobile();
+  createWindow(boot && boot.seed);
+  booting = false;
   mobile.startIfEnabled().then(r => { if (!r.success) console.error('[mobile] não iniciou:', r.error); });
+  startServiceTimers();
 
-  autoUpdater.checkForUpdates().catch(() => {});
-  setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 60 * 60 * 1000);
+  if (!ENGINE) {
+    autoUpdater.checkForUpdates().catch(() => {});
+    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 60 * 60 * 1000);
 
-  // Ctrl+Shift+I → DevTools
-  globalShortcut.register('CommandOrControl+Shift+I', () => {
-    if (mainWindow) mainWindow.webContents.toggleDevTools();
-  });
+    // Ctrl+Shift+I → DevTools
+    globalShortcut.register('CommandOrControl+Shift+I', () => {
+      if (mainWindow) mainWindow.webContents.toggleDevTools();
+    });
 
-  // Ctrl+R → recarregar
-  globalShortcut.register('CommandOrControl+R', () => {
-    if (mainWindow) mainWindow.webContents.reload();
-  });
+    // Ctrl+R → recarregar
+    globalShortcut.register('CommandOrControl+R', () => {
+      if (mainWindow) mainWindow.webContents.reload();
+    });
+  }
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!ENGINE && BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('before-quit', () => { quitting = true; });
 
 app.on('will-quit', () => {
-  mobile.close();
+  if (ENGINE) svc.clearEngine(); else svc.clearGui();
+  if (mobile) mobile.close();
   globalShortcut.unregisterAll();
 });
 
 app.on('window-all-closed', () => {
+  if (booting) return;
   if (process.platform !== 'darwin') app.quit();
 });

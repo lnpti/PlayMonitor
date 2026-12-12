@@ -30,6 +30,14 @@ contextBridge.exposeInMainWorld('startupAPI', {
   heartbeat: () => ipcRenderer.send('app-heartbeat'),
 });
 
+// Serviço do Windows (monitorar sem ninguém logado)
+contextBridge.exposeInMainWorld('serviceAPI', {
+  status: () => ipcRenderer.invoke('service-status'),
+  install: () => ipcRenderer.invoke('service-install'),
+  uninstall: () => ipcRenderer.invoke('service-uninstall'),
+  touch: () => ipcRenderer.send('service-touch'),   // a configuração mudou: atualiza o que o serviço usa
+});
+
 contextBridge.exposeInMainWorld('mobileAPI', {
   getState: () => ipcRenderer.invoke('mobile-get-state'),
   setEnabled: (on) => ipcRenderer.invoke('mobile-set-enabled', !!on),

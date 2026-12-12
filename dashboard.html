@@ -928,6 +928,15 @@ body.dragging-group *{cursor:grabbing!important}
             <button class="tgl" id="startupRecoverBtn" onclick="toggleStartupRecover()" title="Reabrir a tela se travar" disabled></button>
           </div>
         </div>
+        <div class="grp-cfg startup-card" id="svcCard" style="padding:10px 12px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 24px;margin-bottom:10px;flex-shrink:0">
+          <div class="startup-opt">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:600">Serviço do Windows <span id="svcBadge" style="font-weight:500;font-size:11px;color:var(--muted)"></span></div>
+              <div style="font-size:11px;color:var(--muted)" id="svcHint">Mantém o monitoramento e os alertas rodando mesmo sem ninguém logado no Windows.</div>
+            </div>
+            <button class="btn" id="svcBtn" onclick="toggleService()" disabled>Instalar</button>
+          </div>
+        </div>
         <div style="display:flex;gap:12px;flex:1;min-height:0">
           <nav class="cfg-side-nav" id="cfgSideNav"></nav>
           <div class="stn-list" id="stnList" style="flex:1;min-width:0;min-height:0;overflow-y:auto"></div>
@@ -1201,6 +1210,7 @@ async function saveCfgToStorage() {
   try {
     const toPersist = await encryptCfgForPersist(cfg);
     localStorage.setItem(SK, JSON.stringify(toPersist));
+    if (window.serviceAPI) window.serviceAPI.touch();   // se o serviço do Windows está instalado, ele recebe a configuração nova
   } catch(e){}
 }
 
@@ -5964,6 +5974,7 @@ async function refreshStartupToggles() {
     : startupState.blockedByWindows
       ? base + ' Está desativado no Windows: Gerenciador de Tarefas › Inicializar — reative lá também.'
       : base;
+  refreshServiceCard();
 }
 async function toggleStartupLogin() {
   if (!startupState) return;
@@ -5971,6 +5982,51 @@ async function toggleStartupLogin() {
   if (!res.success) alert('Não foi possível alterar: ' + res.error);
   refreshStartupToggles();
 }
+/* ── Serviço do Windows (monitorar sem ninguém logado) ──
+   O serviço sobe um "motor" escondido enquanto não há app aberto; ao abrir o app
+   ele assume na hora (e vice-versa). Instalar/remover pede administrador. */
+let svcState = null, svcBusy = false;
+async function refreshServiceCard() {
+  const btn = document.getElementById('svcBtn');
+  const hint = document.getElementById('svcHint');
+  const badge = document.getElementById('svcBadge');
+  if (!btn || !hint || !badge) return;
+  if (!window.serviceAPI) { btn.disabled = true; return; }
+  if (svcBusy) return;
+  try { svcState = await window.serviceAPI.status(); } catch (e) { return; }
+  const st = svcState;
+  btn.disabled = !st.available;
+  btn.textContent = st.installed ? 'Remover serviço' : 'Instalar serviço';
+  if (!st.available) {
+    badge.textContent = '';
+    hint.textContent = 'Disponível só no app instalado.';
+  } else if (!st.installed) {
+    badge.textContent = '· não instalado';
+    hint.textContent = 'Mantém o monitoramento e os alertas rodando mesmo sem ninguém logado no Windows. Pede permissão de administrador.';
+  } else if (st.state === 'running') {
+    badge.textContent = '· ativo';
+    hint.textContent = 'Este app está monitorando agora. Quando você fechar o app ou sair do Windows, o serviço continua monitorando.';
+  } else {
+    badge.textContent = '· parado';
+    hint.textContent = 'O serviço está instalado mas parado. Reinicie o Windows ou remova e instale de novo.';
+  }
+}
+async function toggleService() {
+  if (!svcState || svcBusy) return;
+  const installing = !svcState.installed;
+  const btn = document.getElementById('svcBtn');
+  svcBusy = true;
+  btn.disabled = true;
+  btn.textContent = installing ? 'Instalando…' : 'Removendo…';
+  let res;
+  try { res = installing ? await window.serviceAPI.install() : await window.serviceAPI.uninstall(); }
+  catch (e) { res = { success: false, error: e.message || String(e) }; }
+  svcBusy = false;
+  if (!res.success) alert((installing ? 'Não foi possível instalar o serviço: ' : 'Não foi possível remover o serviço: ') + res.error);
+  refreshServiceCard();
+}
+setInterval(() => { const b = document.getElementById('svcBtn'); if (b && b.offsetParent) refreshServiceCard(); }, 8000);   // só enquanto a tela de Configurações está aberta
+
 async function toggleStartupBackground() {
   if (!startupState) return;
   await window.startupAPI.setBackground(!startupState.runInBackground);
