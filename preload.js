@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('startupAPI', {
   get: () => ipcRenderer.invoke('startup-get'),
   setLogin: (enabled) => ipcRenderer.invoke('startup-set-login', !!enabled),
   setRecover: (enabled) => ipcRenderer.invoke('startup-set-recover', !!enabled),
+  setBackground: (enabled) => ipcRenderer.invoke('startup-set-background', !!enabled),
+  setHidden: (enabled) => ipcRenderer.invoke('startup-set-hidden', !!enabled),
   consumeRecovery: () => ipcRenderer.invoke('recovery-consume'),
   heartbeat: () => ipcRenderer.send('app-heartbeat'),
 });

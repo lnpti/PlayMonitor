@@ -908,6 +908,20 @@ body.dragging-group *{cursor:grabbing!important}
           </div>
           <div class="startup-opt">
             <div style="flex:1;min-width:0">
+              <div style="font-weight:600">Iniciar escondido</div>
+              <div style="font-size:11px;color:var(--muted)">Quando o Windows abre o app, ele já começa na bandeja, sem janela. Vale junto com "Iniciar com o Windows".</div>
+            </div>
+            <button class="tgl" id="startupHiddenBtn" onclick="toggleStartupHidden()" title="Iniciar escondido" disabled></button>
+          </div>
+          <div class="startup-opt">
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:600">Rodar em segundo plano</div>
+              <div style="font-size:11px;color:var(--muted)">Ao fechar a janela, o PlayMonitor continua monitorando na bandeja (perto do relógio). Para sair de vez: ícone da bandeja › Sair.</div>
+            </div>
+            <button class="tgl" id="startupBgBtn" onclick="toggleStartupBackground()" title="Rodar em segundo plano" disabled></button>
+          </div>
+          <div class="startup-opt">
+            <div style="flex:1;min-width:0">
               <div style="font-weight:600">Reabrir a tela se travar</div>
               <div style="font-size:11px;color:var(--muted)">Se a tela do app cair ou congelar por mais de 3 minutos, ela é recarregada sozinha e o evento fica no histórico. Não reabre o app se você fechá-lo.</div>
             </div>
@@ -5930,14 +5944,20 @@ let startupState = null;
 async function refreshStartupToggles() {
   const loginBtn = document.getElementById('startupLoginBtn');
   const recBtn = document.getElementById('startupRecoverBtn');
+  const hidBtn = document.getElementById('startupHiddenBtn');
+  const bgBtn = document.getElementById('startupBgBtn');
   const hint = document.getElementById('startupLoginHint');
-  if (!loginBtn || !recBtn) return;
-  if (!window.startupAPI) { loginBtn.disabled = recBtn.disabled = true; return; }
+  if (!loginBtn || !recBtn || !hidBtn || !bgBtn) return;
+  if (!window.startupAPI) { loginBtn.disabled = recBtn.disabled = hidBtn.disabled = bgBtn.disabled = true; return; }
   try { startupState = await window.startupAPI.get(); } catch (e) { return; }
   loginBtn.classList.toggle('on', !!startupState.openAtLogin);
   loginBtn.disabled = !startupState.packaged;
   recBtn.classList.toggle('on', !!startupState.autoRecover);
   recBtn.disabled = false;
+  hidBtn.classList.toggle('on', !!startupState.startHidden);
+  hidBtn.disabled = !startupState.packaged;
+  bgBtn.classList.toggle('on', !!startupState.runInBackground);
+  bgBtn.disabled = false;
   const base = 'Abre o PlayMonitor sozinho quando você entra no Windows (depois de um reinício, por exemplo).';
   hint.textContent = !startupState.packaged
     ? base + ' Disponível só no app instalado.'
@@ -5948,6 +5968,17 @@ async function refreshStartupToggles() {
 async function toggleStartupLogin() {
   if (!startupState) return;
   const res = await window.startupAPI.setLogin(!startupState.openAtLogin);
+  if (!res.success) alert('Não foi possível alterar: ' + res.error);
+  refreshStartupToggles();
+}
+async function toggleStartupBackground() {
+  if (!startupState) return;
+  await window.startupAPI.setBackground(!startupState.runInBackground);
+  refreshStartupToggles();
+}
+async function toggleStartupHidden() {
+  if (!startupState) return;
+  const res = await window.startupAPI.setHidden(!startupState.startHidden);
   if (!res.success) alert('Não foi possível alterar: ' + res.error);
   refreshStartupToggles();
 }

@@ -8,9 +8,40 @@ const settingsFile = () => path.join(app.getPath('userData'), 'app-settings.json
 const logFile = () => path.join(app.getPath('userData'), 'recovery.log');
 
 // Recuperar a tela sozinho é o padrão: um monitor com a janela morta não monitora.
+// runInBackground: fechar a janela só esconde (o app segue monitorando na bandeja).
+// startHidden: quando o Windows abre o app no login, ele já nasce na bandeja.
+const DEFAULTS = { autoRecover: true, runInBackground: false, startHidden: false };
 function readSettings() {
-  try { return { autoRecover: true, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; }
-  catch (e) { return { autoRecover: true }; }
+  try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; }
+  catch (e) { return { ...DEFAULTS }; }
+}
+
+// Argumento que o Windows passa ao abrir o app no login quando "iniciar
+// escondido" está ligado. A tela de Configurações nunca vê isso: é só como o
+// processo principal sabe que não deve mostrar a janela.
+const HIDDEN_ARG = '--hidden';
+const launchedHidden = () => process.argv.includes(HIDDEN_ARG);
+
+// O Windows guarda o comando completo (exe + argumentos) no registro, e a
+// consulta compara o comando inteiro -- então checa as duas formas (com e sem
+// o argumento) pra enxergar também o atalho criado por versões anteriores.
+function loginState() {
+  if (!app.isPackaged) return { openAtLogin: false, blocked: false };
+  const variants = [[], [HIDDEN_ARG]].map(args => app.getLoginItemSettings({ args }));
+  const on = variants.find(v => v.openAtLogin);
+  return {
+    openAtLogin: !!on,
+    // Windows: a pessoa pode ter desligado em Gerenciador de Tarefas > Inicializar,
+    // e aí o registro continua lá mas o Windows não abre o app.
+    blocked: !!on && on.executableWillLaunchAtLogin === false,
+  };
+}
+// Registra (ou remove) o item de inicialização com o argumento certo. Remove
+// as duas formas antes pra não sobrar uma entrada antiga.
+function applyLogin(enabled, hidden) {
+  app.setLoginItemSettings({ openAtLogin: false });
+  app.setLoginItemSettings({ openAtLogin: false, args: [HIDDEN_ARG] });
+  if (enabled) app.setLoginItemSettings({ openAtLogin: true, args: hidden ? [HIDDEN_ARG] : [] });
 }
 function writeSettings(patch) {
   const next = { ...readSettings(), ...patch };
@@ -93,19 +124,31 @@ function attachRecovery(win, opts = {}) {
 // testes registrarem exatamente os mesmos.
 function registerIpc(ipcMain) {
   ipcMain.handle('startup-get', () => {
-    const li = app.isPackaged ? app.getLoginItemSettings() : { openAtLogin: false };
+    const li = loginState();
+    const st = readSettings();
     return {
       packaged: app.isPackaged,
-      openAtLogin: !!li.openAtLogin,
-      // Windows: a pessoa pode ter desligado em Gerenciador de Tarefas > Inicializar,
-      // e aí o registro continua lá mas o Windows não abre o app.
-      blockedByWindows: !!li.openAtLogin && li.executableWillLaunchAtLogin === false,
-      autoRecover: readSettings().autoRecover,
+      openAtLogin: li.openAtLogin,
+      blockedByWindows: li.blocked,
+      autoRecover: st.autoRecover,
+      runInBackground: !!st.runInBackground,
+      startHidden: !!st.startHidden,
     };
   });
   ipcMain.handle('startup-set-login', (event, enabled) => {
     if (!app.isPackaged) return { success: false, error: 'Só funciona no app instalado (não no modo de desenvolvimento).' };
-    try { app.setLoginItemSettings({ openAtLogin: !!enabled }); return { success: true }; }
+    try { applyLogin(!!enabled, readSettings().startHidden); return { success: true }; }
+    catch (e) { return { success: false, error: e.message || String(e) }; }
+  });
+  ipcMain.handle('startup-set-background', (event, enabled) => {
+    writeSettings({ runInBackground: !!enabled });
+    return { success: true };
+  });
+  // Trocar "iniciar escondido" refaz o item de inicialização se ele já existe.
+  ipcMain.handle('startup-set-hidden', (event, enabled) => {
+    writeSettings({ startHidden: !!enabled });
+    if (!app.isPackaged) return { success: true };
+    try { if (loginState().openAtLogin) applyLogin(true, !!enabled); return { success: true }; }
     catch (e) { return { success: false, error: e.message || String(e) }; }
   });
   ipcMain.handle('startup-set-recover', (event, enabled) => {
@@ -116,4 +159,4 @@ function registerIpc(ipcMain) {
   ipcMain.on('app-heartbeat', (event) => noteHeartbeat(event.sender.id));
 }
 
-module.exports = { attachRecovery, registerIpc, readSettings, writeSettings, consumeRecovery, noteHeartbeat };
+module.exports = { attachRecovery, registerIpc, launchedHidden, readSettings, writeSettings, consumeRecovery, noteHeartbeat };

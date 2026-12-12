@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, globalShortcut, ipcMain, safeStorage, Notification } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, shell, globalShortcut, ipcMain, safeStorage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
@@ -9,6 +9,11 @@ const recovery = require('./recovery');
 const { createMobileServer, makeCommandBridge, registerMobileIpc } = require('./mobile-server');
 
 let mainWindow = null;
+let tray = null;
+// Verdadeiro quando o app está de fato saindo (menu da bandeja, instalar
+// atualização, desligar o Windows). Sem isso, "fechar vai pra bandeja" também
+// seguraria o encerramento de verdade.
+let quitting = false;
 
 // Uma instância só: com "Iniciar com o Windows", é fácil o app já estar aberto
 // quando alguém clica no atalho -- duas instâncias rodariam dois monitores em
@@ -16,12 +21,33 @@ let mainWindow = null;
 // primeira pra frente.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
-app.on('second-instance', () => {
-  if (!mainWindow) return;
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
-});
+}
+app.on('second-instance', showMainWindow);
+
+// Ícone na bandeja do Windows (perto do relógio): é por onde se reabre a janela
+// e se sai de vez quando o app roda em segundo plano.
+function createTray() {
+  if (tray) return;
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, 'PlayMonitor.png')).resize({ width: 16, height: 16 });
+    tray = new Tray(img);
+    tray.setToolTip('PlayMonitor — monitorando');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Abrir PlayMonitor', click: showMainWindow },
+      { type: 'separator' },
+      { label: 'Sair do PlayMonitor', click: () => { quitting = true; app.quit(); } },
+    ]));
+    tray.on('click', showMainWindow);
+  } catch (e) {
+    console.error('[tray] não criou o ícone da bandeja:', e.message);
+    tray = null;
+  }
+}
 
 recovery.registerIpc(ipcMain);
 
@@ -427,9 +453,30 @@ function createWindow() {
     mainWindow.loadFile('dashboard.html');
   });
 
+  // Aberto pelo Windows no login com "iniciar escondido": fica só na bandeja.
+  // Sem o ícone da bandeja não dá pra reabrir, então só esconde se ele existe.
+  const startHidden = recovery.launchedHidden() && !!tray;
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+    if (!startHidden) mainWindow.show();
   });
+
+  // "Rodar em segundo plano": fechar a janela só esconde -- o monitoramento, os
+  // alertas e o acesso pelo celular continuam. Saída de verdade: bandeja > Sair.
+  let hintedTray = false;
+  mainWindow.on('close', (e) => {
+    if (quitting || !tray || !recovery.readSettings().runInBackground) return;
+    e.preventDefault();
+    mainWindow.hide();
+    if (!hintedTray && Notification.isSupported()) {
+      hintedTray = true;
+      new Notification({
+        title: 'PlayMonitor continua rodando',
+        body: 'A janela foi para a bandeja do Windows (perto do relógio). Para sair de vez: clique com o botão direito no ícone › Sair.',
+      }).show();
+    }
+  });
+  // Logoff/desligamento do Windows não pode ser seguro pela janela escondida.
+  mainWindow.on('session-end', () => { quitting = true; });
 
   // links externos abrem no navegador padrão
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -489,6 +536,7 @@ ipcMain.handle('restart-and-install', () => autoUpdater.quitAndInstall());
 
 app.whenReady().then(() => {
   if (!gotLock) return;
+  createTray();
   createWindow();
   mobile.startIfEnabled().then(r => { if (!r.success) console.error('[mobile] não iniciou:', r.error); });
 
@@ -509,6 +557,8 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+app.on('before-quit', () => { quitting = true; });
 
 app.on('will-quit', () => {
   mobile.close();
