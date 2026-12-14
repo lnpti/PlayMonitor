@@ -86,30 +86,68 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);z-index:200;display:none;align-items:flex-start;justify-content:center;padding:32px 16px;overflow-y:auto}
 .modal-overlay.open{display:flex}
 .modal{background:var(--surf);border:1px solid var(--bdr);border-radius:var(--r);width:100%;max-width:820px;display:flex;flex-direction:column;max-height:calc(100vh - 64px);box-shadow:0 24px 64px rgba(0,0,0,.5)}
-#cfgModal .modal{max-width:1020px}
+#cfgModal .modal{max-width:1080px}
 .modal-hd{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--bdr);background:var(--surf2);border-radius:var(--r) var(--r) 0 0;flex-shrink:0;gap:10px}
 .modal-hd-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
 .modal-body{padding:14px;overflow-y:auto;flex:1}
 .modal-ft{display:flex;gap:8px;align-items:center;padding:11px 18px;border-top:1px solid var(--bdr);background:var(--surf2);border-radius:0 0 var(--r) var(--r);flex-shrink:0;flex-wrap:wrap}
 .modal-ft-right{margin-left:auto;display:flex;align-items:center;gap:8px}
-/* A barra de abas fica FORA do .modal-body (que é o único que rola) --
-   assim ela nunca disputa espaço com o que rola dentro, nem com o menu
-   lateral: tentativas anteriores com a barra sticky *dentro* da área de
-   rolagem sempre acabavam com algo (conteúdo, menu lateral) contando ou
-   disputando a altura dela. Sem sticky aqui, é só um item de flex normal,
-   fixo por estar fora da área que rola. */
-.cfg-tabs{display:flex;gap:4px;background:var(--surf2);border-bottom:1px solid var(--bdr);padding:14px 14px 8px;flex-shrink:0}
-/* Menu lateral e conteúdo rolam cada um por conta própria, dentro de uma
-   altura fixa -- sem isso, o conteúdo (curto, filtrado por padrão) definia
-   pouca altura mas o menu lateral (lista cheia de grupos) sempre acabava
-   mais alto, e o .modal-body inteiro tinha que rolar pra caber os dois. */
-#cfgModal .modal-body{overflow:hidden;display:flex;flex-direction:column}
-#cfgModal .cfg-body-inner{flex:1;min-height:0;display:flex;flex-direction:column}
+/* ── Configurações: navegação lateral agrupada + páginas ──
+   Menu à esquerda (fixo) e página à direita; cada página tem cabeçalho próprio e
+   rola sozinha dentro de uma altura fixa do modal (nada pula ao trocar de página). */
+#cfgModal .modal{height:min(780px,calc(100vh - 64px))}
+#cfgModal *{scrollbar-width:thin;scrollbar-color:var(--bdr2) transparent}
+.cfg-layout{flex:1;min-height:0;display:flex}
+.cfg-nav{flex:0 0 220px;display:flex;flex-direction:column;gap:2px;padding:12px 10px;background:var(--surf2);border-right:1px solid var(--bdr);overflow-y:auto}
+.cfg-nav-group{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:16px 10px 6px}
+.cfg-nav-group:first-child{padding-top:4px}
+.cfg-nav-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:none;border-radius:var(--rs);background:transparent;color:var(--txt);font:inherit;font-size:12.5px;font-weight:600;text-align:left;cursor:pointer;transition:background .15s,color .15s}
+.cfg-nav-item svg{flex-shrink:0;color:var(--muted);transition:color .15s}
+.cfg-nav-item:hover{background:var(--accent-dim)}
+.cfg-nav-item.active{background:var(--accent-dim);color:var(--accent)}
+.cfg-nav-item.active svg{color:var(--accent)}
+.cfg-nav-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cfg-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:18px 22px 0}
 #cfgModal .cfg-panel{flex:1;min-height:0;display:flex;flex-direction:column}
-.cfg-tab{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 10px;border:none;background:transparent;color:var(--muted);font-size:12px;font-weight:600;border-radius:calc(var(--rs) - 2px);cursor:pointer;transition:background .15s,color .15s}
-.cfg-tab:hover{color:var(--txt)}
-.cfg-tab.active{background:var(--accent);color:#fff}
-.cfg-tab.active svg{stroke:#fff}
+.cfg-page-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--bdr);flex-shrink:0}
+.cfg-page-title{margin:0;font-size:17px;font-weight:700;letter-spacing:-.005em}
+.cfg-page-sub{margin:3px 0 0;font-size:12px;line-height:1.5;color:var(--muted);max-width:64ch}
+.cfg-page-actions{display:flex;gap:8px;flex-shrink:0}
+.cfg-page-body{flex:1;min-height:0;overflow-y:auto;padding:0 6px 18px 0}
+.cfg-page-body.split{display:flex;gap:14px;overflow:hidden;padding:0 0 14px}
+.cfg-ft-note{font-size:11px;color:var(--muted)}
+/* cartões de configuração: título opcional + linhas "texto à esquerda, controle à direita" */
+.set-card{border:1px solid var(--bdr);border-radius:var(--rs);background:var(--surf);margin-bottom:14px;flex-shrink:0}
+.set-card-hd{padding:11px 16px;border-bottom:1px solid var(--bdr)}
+.set-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+.set-sub{margin-top:2px;font-size:11px;line-height:1.5;color:var(--muted);font-weight:400}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 16px;border-bottom:1px solid var(--bdr)}
+.set-row:last-child{border-bottom:none}
+.set-txt{flex:1;min-width:0}
+.set-name{display:block;font-size:13px;font-weight:600}
+.set-hint{margin-top:2px;font-size:11px;line-height:1.5;color:var(--muted)}
+.set-ctl{display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;font-size:11px;color:var(--muted)}
+.set-body{padding:14px 16px}
+.set-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:12px}
+.set-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.set-field>span{font-size:11px;font-weight:600;color:var(--muted)}
+.set-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--txt);cursor:pointer}
+.set-block-hd{margin-bottom:10px}
+.set-note{font-size:11px;line-height:1.6;color:var(--muted);padding:0 2px 8px}
+.set-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid var(--bdr);background:var(--surf2);color:var(--muted);font-size:10.5px;font-weight:600}
+.set-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.set-badge.ok{color:var(--good);background:var(--good-bg);border-color:transparent}
+.set-badge.warn{color:var(--warn);background:var(--warn-bg);border-color:transparent}
+.set-badge:empty{display:none}
+@media(max-width:760px){
+  .cfg-layout{flex-direction:column}
+  .cfg-nav{flex:0 0 auto;flex-direction:row;overflow-x:auto;overflow-y:hidden;border-right:none;border-bottom:1px solid var(--bdr);padding:8px}
+  .cfg-nav-group{display:none}
+  .cfg-nav-item{width:auto;white-space:nowrap}
+  .cfg-main{padding:14px 14px 0}
+  .set-row{flex-direction:column;align-items:stretch;gap:10px}
+  .set-ctl{justify-content:flex-start}
+}
 .notify-ch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start}
 .modal-close{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:var(--rs);border:1px solid var(--bdr);background:transparent;color:var(--txt);cursor:pointer;flex-shrink:0}
 .modal-close:hover{background:var(--crit-bg);border-color:var(--crit);color:var(--crit)}
@@ -131,7 +169,7 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .mob-code{font-family:ui-monospace,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:.12em;color:var(--accent);margin-bottom:2px}
 .mob-dev{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--bdr);font-size:12px}
 .mob-dev:last-child{border-bottom:none}
-.startup-opt{display:flex;align-items:flex-start;gap:12px;flex:1 1 280px;min-width:0}
+
 .g-settings{display:flex;gap:16px;align-items:flex-start;padding-top:12px;border-top:1px solid var(--bdr);margin-top:12px;flex-wrap:wrap}
 .cors-note{font-size:11px;background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--rs);padding:8px 12px;color:var(--warn);line-height:1.6;max-width:480px}
 .cors-note code{background:rgba(255,187,0,.2);padding:1px 4px;border-radius:3px;font-family:monospace}
@@ -856,266 +894,363 @@ body.dragging-group *{cursor:grabbing!important}
 
 <!-- Config Modal -->
 <div id="cfgModal" class="modal-overlay" onclick="if(event.target===this)closeCfg()">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cfgModalTitle">
     <div class="modal-hd">
-      <span class="modal-hd-title">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="modal-hd-title" id="cfgModalTitle">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
         Configurações
       </span>
-      <button class="btn" onclick="collapseAllCfgCards()" style="font-size:11px;margin-right:auto" title="Recolhe todos os grupos, rádios e geradores desta tela">Recolher Todos</button>
-      <button class="modal-close" onclick="closeCfg()" title="Fechar">
+      <button class="modal-close" onclick="closeCfg()" title="Fechar" aria-label="Fechar configurações">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
-    <div class="cfg-tabs">
-      <button class="cfg-tab active" id="cfgTabBtn-settings" onclick="setCfgTab('settings')">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Configurações
-      </button>
-      <button class="cfg-tab" id="cfgTabBtn-notify" onclick="setCfgTab('notify')">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 6l-10 7L2 6"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
-        Central de Notificações
-      </button>
-      <button class="cfg-tab" id="cfgTabBtn-updates" onclick="setCfgTab('updates')">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-        Atualizações
-      </button>
-      <button class="cfg-tab" id="cfgTabBtn-mobile" onclick="setCfgTab('mobile')">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        Celular
-      </button>
-    </div>
-    <div class="modal-body">
-      <div class="cfg-body-inner">
-      <div id="cfgPanel-settings" class="cfg-panel">
-        <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;flex-shrink:0">
-          <div style="display:flex;align-items:center;gap:9px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
-            <div>
-              <div style="font-weight:600">Streaming</div>
-              <div style="font-size:11px;color:var(--muted)">Desativa os painéis, badges e alertas de streaming em todas as rádios de uma vez — não apaga as URLs configuradas.</div>
-            </div>
-          </div>
-          <button class="tgl" id="streamingToggleBtn" onclick="toggleStreamingGlobally()" title="Desativar streaming em todas as rádios"></button>
-        </div>
-        <div class="grp-cfg startup-card" style="padding:10px 12px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 24px;margin-bottom:10px;flex-shrink:0">
-          <div class="startup-opt">
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:600">Iniciar com o Windows</div>
-              <div style="font-size:11px;color:var(--muted)" id="startupLoginHint">Abre o PlayMonitor sozinho quando você entra no Windows (depois de um reinício, por exemplo).</div>
-            </div>
-            <button class="tgl" id="startupLoginBtn" onclick="toggleStartupLogin()" title="Iniciar com o Windows" disabled></button>
-          </div>
-          <div class="startup-opt">
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:600">Iniciar escondido</div>
-              <div style="font-size:11px;color:var(--muted)">Quando o Windows abre o app, ele já começa na bandeja, sem janela. Vale junto com "Iniciar com o Windows".</div>
-            </div>
-            <button class="tgl" id="startupHiddenBtn" onclick="toggleStartupHidden()" title="Iniciar escondido" disabled></button>
-          </div>
-          <div class="startup-opt">
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:600">Rodar em segundo plano</div>
-              <div style="font-size:11px;color:var(--muted)">Ao fechar a janela, o PlayMonitor continua monitorando na bandeja (perto do relógio). Para sair de vez: ícone da bandeja › Sair.</div>
-            </div>
-            <button class="tgl" id="startupBgBtn" onclick="toggleStartupBackground()" title="Rodar em segundo plano" disabled></button>
-          </div>
-          <div class="startup-opt">
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:600">Reabrir a tela se travar</div>
-              <div style="font-size:11px;color:var(--muted)">Se a tela do app cair ou congelar por mais de 3 minutos, ela é recarregada sozinha e o evento fica no histórico. Não reabre o app se você fechá-lo.</div>
-            </div>
-            <button class="tgl" id="startupRecoverBtn" onclick="toggleStartupRecover()" title="Reabrir a tela se travar" disabled></button>
-          </div>
-        </div>
-        <div class="grp-cfg startup-card" id="svcCard" style="padding:10px 12px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 24px;margin-bottom:10px;flex-shrink:0">
-          <div class="startup-opt">
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:600">Serviço do Windows <span id="svcBadge" style="font-weight:500;font-size:11px;color:var(--muted)"></span></div>
-              <div style="font-size:11px;color:var(--muted)" id="svcHint">Mantém o monitoramento e os alertas rodando mesmo sem ninguém logado no Windows.</div>
-            </div>
-            <button class="btn" id="svcBtn" onclick="toggleService()" disabled>Instalar</button>
-          </div>
-        </div>
-        <div style="display:flex;gap:12px;flex:1;min-height:0">
-          <nav class="cfg-side-nav" id="cfgSideNav"></nav>
-          <div class="stn-list" id="stnList" style="flex:1;min-width:0;min-height:0;overflow-y:auto"></div>
-        </div>
-      </div>
+    <div class="cfg-layout">
+    <nav class="cfg-nav" aria-label="Seções de configuração">
+      <div class="cfg-nav-group">Monitoramento</div>
+      <button type="button" class="cfg-nav-item active" id="cfgTabBtn-radios" onclick="setCfgTab('radios')" aria-current="page"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg><span>Rádios e grupos</span></button>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-general" onclick="setCfgTab('general')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Leitura e streaming</span></button>
+      <div class="cfg-nav-group">Alertas</div>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-rules" onclick="setCfgTab('rules')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>Regras de alerta</span></button>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-creds" onclick="setCfgTab('creds')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg><span>Credenciais de envio</span></button>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-notify" onclick="setCfgTab('notify')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg><span>Destinos dos avisos</span></button>
+      <div class="cfg-nav-group">Acesso</div>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-mobile" onclick="setCfgTab('mobile')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg><span>Celular</span></button>
+      <div class="cfg-nav-group">Sistema</div>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-run" onclick="setCfgTab('run')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg><span>Execução</span></button>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-data" onclick="setCfgTab('data')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg><span>Dados e backup</span></button>
+      <button type="button" class="cfg-nav-item" id="cfgTabBtn-updates" onclick="setCfgTab('updates')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Atualizações</span></button>
+    </nav>
+    <div class="cfg-main">
 
-      <div id="cfgPanel-notify" class="cfg-panel" style="display:none">
-        <div style="display:flex;gap:12px;flex:1;min-height:0">
-          <nav class="cfg-side-nav" id="notifySideNav"></nav>
-          <div style="flex:1;min-width:0;min-height:0;overflow-y:auto">
-          <div id="notifyBlock-silence">
-            <div class="grp-cfg" id="notifySection-silence" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
-              <div style="display:flex;align-items:center;gap:9px">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5;flex-shrink:0"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-                <div>
-                  <div style="font-weight:600">Alerta de silêncio</div>
-                  <div style="font-size:11px;color:var(--muted)">Geral — vale pra toda rádio com "Monitorar silêncio" ligado (isso aí é configurado individualmente, dentro de cada rádio).</div>
-                </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span style="font-size:11px;color:var(--muted)">Nível abaixo de</span>
-                <input type="number" class="inp" id="audioSilenceThresholdInp" style="width:60px" min="1" max="100" onchange="updGlobalNum('audioSilenceThresholdPct',this.value,5)">
-                <span style="font-size:11px;color:var(--muted)">% por</span>
-                <input type="number" class="inp" id="audioSilenceDelayInp" style="width:60px" min="5" max="600" onchange="updGlobalNum('audioSilenceDelaySec',this.value,90)">
-                <span style="font-size:11px;color:var(--muted)">segundos seguidos = alerta</span>
-              </div>
-            </div>
-            <div class="grp-cfg" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px">
-              <div>
-                <div style="font-weight:600">Energia e bateria do transmissor</div>
-                <div style="font-size:11px;color:var(--muted)">F-Vac e F-BATCh curtos ficam só no histórico.</div>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px">
-                <span style="font-size:11px;color:var(--muted)">Avisar depois de</span>
-                <input type="number" class="inp" id="mainsDelayInp" style="width:60px" min="0" max="120" onchange="updGlobalNum('mainsFaultDelayMin',this.value,5)">
-                <span style="font-size:11px;color:var(--muted)">minutos</span>
-              </div>
-            </div>
-            <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
+      <!-- Monitoramento › Rádios e grupos -->
+      <section id="cfgPanel-radios" class="cfg-panel">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Rádios e grupos</h2>
+            <p class="cfg-page-sub">Cadastre os grupos, as rádios e os geradores que o PlayMonitor acompanha.</p>
           </div>
-          <div id="notifyBlock-creds">
-            <div id="notifySection-creds" class="flash-anchor">
-              <div class="lbl" style="margin-bottom:6px">1. Credenciais (usadas por todo o app — envio geral e qualquer grupo)</div>
-              <div style="font-size:10px;color:var(--muted);margin-bottom:12px">Só o "cano" de envio. Quem recebe o quê é configurado nas seções abaixo. Senha e token ficam salvos cifrados no computador.</div>
-
-              <div style="font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px">E-mail (SMTP)</div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-                <input type="text" class="inp" id="smtpHost" placeholder="Servidor SMTP (ex: smtp.gmail.com)" onchange="updSmtp('host',this.value)" style="flex:2;min-width:180px">
-                <input type="number" class="inp" id="smtpPort" placeholder="Porta" onchange="updSmtp('port',+this.value)" style="flex:0 0 80px">
-                <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap">
-                  <input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> SSL/TLS
-                </label>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input type="text" class="inp" id="smtpUser" placeholder="Usuário SMTP" autocomplete="off" onchange="updSmtp('user',this.value)" style="flex:1;min-width:140px">
-                <input type="password" class="inp" id="smtpPass" placeholder="Senha SMTP" autocomplete="off" onchange="updSmtp('pass',this.value)" style="flex:1;min-width:140px">
-                <input type="email" class="inp" id="smtpFrom" placeholder="Remetente (opcional, padrão = usuário)" onchange="updSmtp('from',this.value)" style="flex:1;min-width:180px">
-              </div>
-
-              <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
-
-              <div style="font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px">Telegram</div>
-              <input type="password" class="inp" id="telegramToken" placeholder="Token do bot do Telegram (via @BotFather) — um token só, vale pra tudo" autocomplete="off" onchange="updTelegramToken(this.value)" style="width:100%">
-            </div>
-            <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
-          </div>
-          <div id="notifyBlock-all">
-            <div id="notifySection-all" class="flash-anchor">
-              <div class="lbl" style="margin-bottom:2px">2. Envio geral (todos os grupos)</div>
-              <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos, de uma vez só. Ligue/desligue por canal abaixo.</div>
-              <div id="notifyAllBody"></div>
-            </div>
-            <div style="height:1px;background:var(--bdr);margin:14px 0"></div>
-          </div>
-          <div id="notifyBlock-groups">
-            <div id="notifySection-groups" class="flash-anchor">
-              <div class="lbl" style="margin-bottom:2px">3. Notificações independentes por grupo</div>
-              <div style="font-size:10px;color:var(--muted);margin-bottom:10px">Além do envio geral acima, cada grupo pode ter seus próprios destinos — os dois funcionam ao mesmo tempo, sem conflito.</div>
-              <div id="notifyGroupsList"></div>
-            </div>
-          </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="cfgPanel-mobile" class="cfg-panel" style="display:none">
-        <div style="flex:1;min-height:0;overflow-y:auto">
-          <div class="grp-cfg" style="padding:12px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px;flex-shrink:0">
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:700;font-size:14px">Acesso pelo celular</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5">Veja o painel e os alertas do PlayMonitor no celular, pela mesma rede Wi-Fi. O desktop continua lendo os equipamentos e mandando os alertas; o celular só consulta e pode ligar ou encerrar o modo manutenção.</div>
-              <div id="mobileStatusLine" style="font-size:11px;margin-top:7px"></div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--muted)">
-                Desligar sozinho depois de
-                <select class="inp" id="mobileAutoOff" style="width:auto" onchange="applyMobileAutoOff()" title="Passado o prazo, o acesso se desliga e precisa ser ligado de novo">
-                  <option value="0">nunca</option><option value="1">1 hora</option><option value="4">4 horas</option><option value="8">8 horas</option><option value="24">24 horas</option>
-                </select>
-                <span id="mobileAutoOffInfo"></span>
-              </div>
-            </div>
-            <button class="tgl" id="mobileEnabledBtn" onclick="toggleMobileEnabled()" title="Ligar ou desligar o acesso pelo celular"></button>
-          </div>
-          <div id="mobileOptions" style="display:none">
-            <div class="grp-cfg" style="padding:12px 14px;margin-bottom:10px;flex-shrink:0">
-              <div class="lbl" style="margin-bottom:6px">1. Abra um destes endereços no celular</div>
-              <div id="mobileUrls"></div>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--muted)">
-                Porta <input type="number" class="inp" id="mobilePortInp" min="1024" max="65535" style="width:90px">
-                <button type="button" class="btn" onclick="applyMobilePort()">Aplicar</button>
-              </div>
-            </div>
-            <div class="grp-cfg" style="padding:12px 14px;margin-bottom:10px;flex-shrink:0">
-              <div class="lbl" style="margin-bottom:6px">2. Pareie o aparelho</div>
-              <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-                <button type="button" class="btn btn-p" onclick="newMobileCode()">Gerar código de pareamento</button>
-                <div id="mobilePair"></div>
-              </div>
-            </div>
-            <div class="grp-cfg" style="padding:12px 14px;margin-bottom:10px;flex-shrink:0">
-              <div class="lbl" style="margin-bottom:6px">Aparelhos pareados</div>
-              <div id="mobileDevices"></div>
-            </div>
-            <div style="font-size:10.5px;color:var(--muted);line-height:1.6;padding:0 2px 6px">
-              <b>Windows:</b> na primeira vez ele pode perguntar se permite o acesso — marque <b>Redes privadas</b>.<br>
-              <b>Segurança:</b> a conexão não é criptografada (HTTP) e fica só na sua rede. Para ver de fora de casa, use uma VPN como o Tailscale em vez de abrir a porta na internet.<br>
-              Nenhuma senha, token ou endereço de equipamento é enviado ao celular.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="cfgPanel-updates" class="cfg-panel" style="display:none;align-items:center">
-        <div class="grp-cfg" style="padding:16px;display:flex;flex-direction:column;gap:14px;width:100%;max-width:560px;margin:0 auto">
-          <div style="display:flex;align-items:center;gap:12px">
-            <div style="width:38px;height:38px;border-radius:10px;background:var(--accent-dim);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            </div>
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:700;font-size:14px">PlayMonitor</div>
-              <div style="font-size:11px;color:var(--muted)" id="cfgAppVersion">Carregando versão...</div>
-            </div>
-            <button class="btn" id="updateBtn" onclick="checkForUpdates()" title="Verificar atualizações">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-              Verificar
+          <div class="cfg-page-actions">
+            <button class="btn" onclick="collapseAllCfgCards()" title="Recolhe todos os grupos, rádios e geradores desta tela">Recolher todos</button>
+            <button class="btn btn-p" onclick="addGroup()">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Adicionar grupo
             </button>
           </div>
-          <div id="updateStatusCard" class="update-status-card" style="display:none"></div>
-          <div style="font-size:10px;color:var(--muted)" id="lastUpdateCheck"></div>
+        </header>
+        <div class="cfg-page-body split">
+          <nav class="cfg-side-nav" id="cfgSideNav" aria-label="Grupos"></nav>
+          <div class="stn-list" id="stnList" style="flex:1;min-width:0;min-height:0;overflow-y:auto"></div>
         </div>
-      </div>
-      </div>
+      </section>
+
+      <!-- Monitoramento › Leitura e streaming -->
+      <section id="cfgPanel-general" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Leitura e streaming</h2>
+            <p class="cfg-page-sub">Com que frequência os equipamentos são lidos e o controle geral do streaming.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card">
+            <div class="set-row">
+              <div class="set-txt">
+                <label class="set-name" for="gInterval">Intervalo padrão de leitura</label>
+                <div class="set-hint">De quantos em quantos segundos cada equipamento é consultado. Cada rádio pode ter o seu próprio intervalo.</div>
+              </div>
+              <div class="set-ctl"><input type="number" class="inp" id="gInterval" min="2" max="120" style="width:80px"> segundos</div>
+            </div>
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Desativar streaming em todas as rádios</div>
+                <div class="set-hint">Desliga painéis, selos e alertas de streaming de uma vez. As URLs configuradas não são apagadas.</div>
+              </div>
+              <button class="tgl" id="streamingToggleBtn" onclick="toggleStreamingGlobally()" title="Desativar streaming em todas as rádios" aria-label="Desativar streaming em todas as rádios"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Alertas › Regras de alerta -->
+      <section id="cfgPanel-rules" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Regras de alerta</h2>
+            <p class="cfg-page-sub">Limites gerais usados por todas as rádios antes de enviar um aviso.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card" id="notifySection-silence">
+            <div class="set-card-hd"><div class="set-title">Alerta de silêncio</div><div class="set-sub">Vale para toda rádio com "Monitorar silêncio" ligado (isso é configurado dentro de cada rádio).</div></div>
+            <div class="set-row">
+              <div class="set-txt"><div class="set-name">Nível mínimo de áudio</div><div class="set-hint">Abaixo deste nível o áudio é considerado silêncio.</div></div>
+              <div class="set-ctl"><input type="number" class="inp" id="audioSilenceThresholdInp" style="width:70px" min="1" max="100" onchange="updGlobalNum('audioSilenceThresholdPct',this.value,5)" aria-label="Nível mínimo de áudio em porcentagem"> %</div>
+            </div>
+            <div class="set-row">
+              <div class="set-txt"><div class="set-name">Tempo até avisar</div><div class="set-hint">Segundos seguidos em silêncio antes de disparar o alerta.</div></div>
+              <div class="set-ctl"><input type="number" class="inp" id="audioSilenceDelayInp" style="width:70px" min="5" max="600" onchange="updGlobalNum('audioSilenceDelaySec',this.value,90)" aria-label="Segundos de silêncio até avisar"> segundos</div>
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="set-card-hd"><div class="set-title">Energia e bateria do transmissor</div><div class="set-sub">Quedas curtas (F-Vac e F-BATCh) ficam só no histórico, sem aviso.</div></div>
+            <div class="set-row">
+              <div class="set-txt"><div class="set-name">Avisar depois de</div><div class="set-hint">Só envia o aviso se a falta de energia ou o alarme de bateria durar mais que isso. Use 0 para avisar na hora.</div></div>
+              <div class="set-ctl"><input type="number" class="inp" id="mainsDelayInp" style="width:70px" min="0" max="120" onchange="updGlobalNum('mainsFaultDelayMin',this.value,5)" aria-label="Minutos até avisar sobre energia e bateria"> minutos</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Alertas › Credenciais de envio -->
+      <section id="cfgPanel-creds" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Credenciais de envio</h2>
+            <p class="cfg-page-sub">Servidor de e-mail e bot do Telegram usados por todo o app. Senha e token ficam cifrados neste computador.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card" id="notifySection-creds">
+            <div class="set-card-hd"><div class="set-title">E-mail (SMTP)</div><div class="set-sub">Quem recebe o quê é definido em "Destinos dos avisos".</div></div>
+            <div class="set-body">
+              <div class="set-grid">
+                <label class="set-field" style="grid-column:span 2"><span>Servidor</span><input type="text" class="inp" id="smtpHost" placeholder="smtp.gmail.com" onchange="updSmtp('host',this.value)"></label>
+                <label class="set-field"><span>Porta</span><input type="number" class="inp" id="smtpPort" placeholder="587" onchange="updSmtp('port',+this.value)"></label>
+                <label class="set-field"><span>Usuário</span><input type="text" class="inp" id="smtpUser" autocomplete="off" onchange="updSmtp('user',this.value)"></label>
+                <label class="set-field"><span>Senha</span><input type="password" class="inp" id="smtpPass" autocomplete="off" onchange="updSmtp('pass',this.value)"></label>
+                <label class="set-field"><span>Remetente (opcional)</span><input type="email" class="inp" id="smtpFrom" placeholder="Padrão: o usuário" onchange="updSmtp('from',this.value)"></label>
+              </div>
+              <label class="set-check"><input type="checkbox" id="smtpSecure" onchange="updSmtp('secure',this.checked)"> Conexão segura (SSL/TLS)</label>
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="set-card-hd"><div class="set-title">Telegram</div><div class="set-sub">Um bot só serve para tudo. Crie o seu pelo @BotFather e cole o token aqui.</div></div>
+            <div class="set-body">
+              <label class="set-field"><span>Token do bot</span><input type="password" class="inp" id="telegramToken" autocomplete="off" onchange="updTelegramToken(this.value)"></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Alertas › Destinos dos avisos -->
+      <section id="cfgPanel-notify" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Destinos dos avisos</h2>
+            <p class="cfg-page-sub">Quem recebe o quê: um envio geral para todas as rádios e destinos próprios por grupo. Os dois funcionam ao mesmo tempo.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body split">
+          <nav class="cfg-side-nav" id="notifySideNav" aria-label="Destinos"></nav>
+          <div style="flex:1;min-width:0;min-height:0;overflow-y:auto">
+            <div id="notifyBlock-all">
+              <div id="notifySection-all" class="flash-anchor">
+                <div class="set-block-hd"><div class="set-title">Envio geral</div><div class="set-sub">Um destino único que recebe os eventos de <b>todas</b> as rádios e geradores, de todos os grupos. Ligue ou desligue por canal.</div></div>
+                <div id="notifyAllBody"></div>
+              </div>
+            </div>
+            <div id="notifyBlock-groups">
+              <div id="notifySection-groups" class="flash-anchor">
+                <div class="set-block-hd"><div class="set-title">Destinos por grupo</div><div class="set-sub">Além do envio geral, cada grupo pode ter seus próprios destinos.</div></div>
+                <div id="notifyGroupsList"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Acesso › Celular -->
+      <section id="cfgPanel-mobile" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Celular</h2>
+            <p class="cfg-page-sub">Veja o painel e os alertas no celular, pela mesma rede Wi-Fi. O celular só consulta e pode ligar ou encerrar o modo manutenção.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card">
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Permitir acesso pelo celular</div>
+                <div class="set-hint">O desktop continua lendo os equipamentos e mandando os alertas.</div>
+                <div id="mobileStatusLine" style="font-size:11px;margin-top:6px"></div>
+              </div>
+              <button class="tgl" id="mobileEnabledBtn" onclick="toggleMobileEnabled()" title="Ligar ou desligar o acesso pelo celular" aria-label="Ligar ou desligar o acesso pelo celular"></button>
+            </div>
+            <div class="set-row">
+              <div class="set-txt">
+                <label class="set-name" for="mobileAutoOff">Desligar sozinho depois de</label>
+                <div class="set-hint">Passado o prazo, o acesso se desliga e precisa ser ligado de novo. <span id="mobileAutoOffInfo"></span></div>
+              </div>
+              <div class="set-ctl">
+                <select class="inp" id="mobileAutoOff" style="width:auto" onchange="applyMobileAutoOff()">
+                  <option value="0">nunca</option><option value="1">1 hora</option><option value="4">4 horas</option><option value="8">8 horas</option><option value="24">24 horas</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div id="mobileOptions" style="display:none">
+            <div class="set-card">
+              <div class="set-card-hd"><div class="set-title">1. Endereço</div><div class="set-sub">Abra um destes endereços no navegador do celular.</div></div>
+              <div class="set-body">
+                <div id="mobileUrls"></div>
+                <div class="set-ctl" style="justify-content:flex-start;margin-top:12px">
+                  <label for="mobilePortInp">Porta</label> <input type="number" class="inp" id="mobilePortInp" min="1024" max="65535" style="width:90px">
+                  <button type="button" class="btn" onclick="applyMobilePort()">Aplicar</button>
+                </div>
+              </div>
+            </div>
+            <div class="set-card">
+              <div class="set-card-hd"><div class="set-title">2. Pareamento</div><div class="set-sub">Gere um código e digite no celular para autorizar o aparelho.</div></div>
+              <div class="set-body">
+                <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-p" onclick="newMobileCode()">Gerar código de pareamento</button>
+                  <div id="mobilePair"></div>
+                </div>
+              </div>
+            </div>
+            <div class="set-card">
+              <div class="set-card-hd"><div class="set-title">Aparelhos pareados</div></div>
+              <div class="set-body"><div id="mobileDevices"></div></div>
+            </div>
+            <div class="set-note">
+              <b>Windows:</b> na primeira vez ele pode perguntar se permite o acesso — marque <b>Redes privadas</b>.<br>
+              <b>Segurança:</b> a conexão não é criptografada (HTTP) e fica só na sua rede. Para ver de fora de casa, use uma VPN como o Tailscale em vez de abrir a porta na internet. Nenhuma senha, token ou endereço de equipamento é enviado ao celular.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sistema › Execução -->
+      <section id="cfgPanel-run" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Execução</h2>
+            <p class="cfg-page-sub">Como o PlayMonitor abre e se mantém rodando neste computador.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card">
+            <div class="set-card-hd"><div class="set-title">Inicialização</div></div>
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Iniciar com o Windows</div>
+                <div class="set-hint" id="startupLoginHint">Abre o PlayMonitor sozinho quando você entra no Windows (depois de um reinício, por exemplo).</div>
+              </div>
+              <button class="tgl" id="startupLoginBtn" onclick="toggleStartupLogin()" title="Iniciar com o Windows" aria-label="Iniciar com o Windows" disabled></button>
+            </div>
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Iniciar escondido</div>
+                <div class="set-hint">Quando o Windows abre o app, ele já começa na bandeja, sem janela. Vale junto com "Iniciar com o Windows".</div>
+              </div>
+              <button class="tgl" id="startupHiddenBtn" onclick="toggleStartupHidden()" title="Iniciar escondido" aria-label="Iniciar escondido" disabled></button>
+            </div>
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Rodar em segundo plano</div>
+                <div class="set-hint">Ao fechar a janela, o PlayMonitor continua monitorando na bandeja (perto do relógio). Para sair de vez: ícone da bandeja › Sair.</div>
+              </div>
+              <button class="tgl" id="startupBgBtn" onclick="toggleStartupBackground()" title="Rodar em segundo plano" aria-label="Rodar em segundo plano" disabled></button>
+            </div>
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Reabrir a tela se travar</div>
+                <div class="set-hint">Se a tela do app cair ou congelar por mais de 3 minutos, ela é recarregada sozinha e o evento fica no histórico. Não reabre o app se você fechá-lo.</div>
+              </div>
+              <button class="tgl" id="startupRecoverBtn" onclick="toggleStartupRecover()" title="Reabrir a tela se travar" aria-label="Reabrir a tela se travar" disabled></button>
+            </div>
+          </div>
+          <div class="set-card" id="svcCard">
+            <div class="set-card-hd">
+              <div><div class="set-title">Serviço do Windows <span class="set-badge" id="svcBadge"></span></div><div class="set-sub">Monitora e envia alertas mesmo sem ninguém logado no Windows.</div></div>
+            </div>
+            <div class="set-row">
+              <div class="set-txt"><div class="set-hint" id="svcHint" style="font-size:12px;margin:0"></div></div>
+              <button class="btn" id="svcBtn" onclick="toggleService()" disabled>Instalar serviço</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sistema › Dados e backup -->
+      <section id="cfgPanel-data" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Dados e backup</h2>
+            <p class="cfg-page-sub">Salve a configuração em arquivo, leve para outro computador ou restaure um backup.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card">
+            <div class="set-card-hd"><div class="set-title">Arquivo de configuração</div></div>
+            <div class="set-row">
+              <div class="set-txt"><div class="set-name">Exportar</div><div class="set-hint">Salva a configuração atual em um arquivo (inclui senhas e tokens em texto puro; guarde com cuidado).</div></div>
+              <button class="btn" onclick="exportCfg()">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Exportar
+              </button>
+            </div>
+            <div class="set-row">
+              <div class="set-txt"><div class="set-name">Importar</div><div class="set-hint">Carrega a configuração de um arquivo e substitui a atual.</div></div>
+              <button class="btn" onclick="importCfg()">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Importar
+              </button>
+              <input type="file" id="importFileInput" accept=".json,application/json" style="display:none" onchange="handleImportFile(event)">
+            </div>
+          </div>
+          <div class="set-card">
+            <div class="set-card-hd"><div class="set-title">Backup automático</div></div>
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">Backups diários</div>
+                <div class="set-hint">Ficam salvos em arquivo, fora do navegador, e os mais antigos são apagados sozinhos.</div>
+                <div class="set-hint" id="lastBackupInfo"></div>
+              </div>
+              <button class="btn" onclick="openBackupFolder()">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Abrir pasta
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sistema › Atualizações -->
+      <section id="cfgPanel-updates" class="cfg-panel" style="display:none">
+        <header class="cfg-page-hd">
+          <div>
+            <h2 class="cfg-page-title">Atualizações</h2>
+            <p class="cfg-page-sub">O PlayMonitor baixa as versões novas sozinho e avisa quando é hora de reiniciar.</p>
+          </div>
+        </header>
+        <div class="cfg-page-body">
+          <div class="set-card">
+            <div class="set-row">
+              <div class="set-txt">
+                <div class="set-name">PlayMonitor</div>
+                <div class="set-hint" id="cfgAppVersion">Carregando versão...</div>
+                <div class="set-hint" id="lastUpdateCheck"></div>
+              </div>
+              <button class="btn" id="updateBtn" onclick="checkForUpdates()" title="Verificar atualizações">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Verificar
+              </button>
+            </div>
+          </div>
+          <div id="updateStatusCard" class="update-status-card" style="display:none"></div>
+        </div>
+      </section>
+
+    </div>
     </div>
     <div class="modal-ft">
-      <button class="btn btn-p" onclick="addGroup()">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        Adicionar Grupo
-      </button>
-      <button class="btn" id="saveBtn" onclick="saveCfg()">
+      <span class="cfg-ft-note">Execução e celular valem na hora; o resto vale ao salvar.</span>
+      <button class="btn btn-p" id="saveBtn" onclick="saveCfg()" style="margin-left:auto">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
         Salvar e Aplicar
       </button>
-      <button class="btn" onclick="exportCfg()" title="Salvar a configuração atual em um arquivo">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Exportar
-      </button>
-      <button class="btn" onclick="importCfg()" title="Carregar configuração de um arquivo (substitui a atual)">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Importar
-      </button>
-      <input type="file" id="importFileInput" accept=".json,application/json" style="display:none" onchange="handleImportFile(event)">
-      <button class="btn" onclick="openBackupFolder()" title="Backups automáticos diários ficam salvos em arquivo, fora do navegador">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        Backups
-      </button>
-      <span id="lastBackupInfo" style="font-size:10px;color:var(--muted);align-self:center"></span>
-      <div class="modal-ft-right">
-        <div class="lbl" style="margin-bottom:0;white-space:nowrap">Intervalo padrão (s)</div>
-        <input type="number" class="inp" id="gInterval" min="2" max="120" style="width:80px">
-      </div>
     </div>
   </div>
 </div>
@@ -5276,22 +5411,24 @@ function selectCfgGroup(gId) {
 // DOM (nada é recriado ao trocar de aba) — os dados de cada painel são
 // mantidos em sincronia por renderStnList()/renderNotifyGlobalFields(), que
 // já rodam independente de qual aba está visível no momento.
-let cfgActiveTab = 'settings';
+let cfgActiveTab = 'radios';
+const CFG_PAGES = ['radios','general','rules','creds','notify','mobile','run','data','updates'];
 function setCfgTab(tab) {
+  if (!CFG_PAGES.includes(tab)) tab = 'radios';
   cfgActiveTab = tab;
-  ['settings','notify','updates','mobile'].forEach(t => {
+  CFG_PAGES.forEach(t => {
     const panel = document.getElementById('cfgPanel-' + t);
     const btn = document.getElementById('cfgTabBtn-' + t);
     if (panel) panel.style.display = t === tab ? '' : 'none';
-    if (btn) btn.classList.toggle('active', t === tab);
+    if (btn) {
+      btn.classList.toggle('active', t === tab);
+      if (t === tab) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
+    }
   });
-  // As 3 abas compartilham o mesmo container com scroll (.modal-body) -- sem
-  // isso, trocar de aba já rolado mantinha a posição antiga, então a aba
-  // nova abria com o topo do conteúdo já "passado", como se tivesse ficado
-  // embaixo da barra de abas fixa.
-  const modalBody = document.querySelector('#cfgModal .modal-body');
-  if (modalBody) modalBody.scrollTop = 0;
+  const pageBody = document.querySelector('#cfgPanel-' + tab + ' .cfg-page-body');
+  if (pageBody && !pageBody.classList.contains('split')) pageBody.scrollTop = 0;
   if (tab === 'mobile') startMobilePanel(); else stopMobilePanel();
+  if (tab === 'run') { refreshStartupToggles(); refreshServiceCard(); }
 }
 
 function updSmtp(k, v) { if (!cfg.smtp) cfg.smtp = {}; cfg.smtp[k] = v; }
@@ -5506,8 +5643,6 @@ function renderNotifyGroupsList() {
 // escondendo o resto; clicar de nave no já selecionado desmarca e volta a
 // mostrar tudo. "Envio geral" vem selecionado por padrão ao abrir.
 const NOTIFY_STATIC_SECTIONS = [
-  { key: 'silence', id: 'notifySection-silence', label: 'Alerta de silêncio' },
-  { key: 'creds', id: 'notifySection-creds', label: 'Credenciais' },
   { key: 'all', id: 'notifySection-all', label: 'Envio geral' },
 ];
 let notifySelected = 'all';
@@ -5616,11 +5751,9 @@ function addGroup() {
   // configs com muitos grupos; assim abre focado só no que acabou de nascer.
   cfgSelectedGroup = newId;
   renderStnList();
-  // O botão "Adicionar Grupo" fica no rodapé, visível em qualquer aba --
-  // mas o grupo novo só aparece editável na aba Configurações, então troca
-  // pra lá (senão parece que nada aconteceu, se o usuário estava em
-  // Central de Notificações ou Atualizações).
-  setCfgTab('settings');
+  // O grupo novo só aparece editável em "Rádios e grupos"; garante que a
+  // página está aberta (senão parece que nada aconteceu).
+  setCfgTab('radios');
 }
 
 function addGrpGen(gId) {
@@ -5997,18 +6130,22 @@ async function refreshServiceCard() {
   const st = svcState;
   btn.disabled = !st.available;
   btn.textContent = st.installed ? 'Remover serviço' : 'Instalar serviço';
+  const setBadge = (text, cls) => { badge.textContent = text; badge.className = 'set-badge' + (cls ? ' ' + cls : ''); };
   if (!st.available) {
-    badge.textContent = '';
+    setBadge('', '');
     hint.textContent = 'Disponível só no app instalado.';
   } else if (!st.installed) {
-    badge.textContent = '· não instalado';
-    hint.textContent = 'Mantém o monitoramento e os alertas rodando mesmo sem ninguém logado no Windows. Pede permissão de administrador.';
+    setBadge('Não instalado', '');
+    hint.textContent = 'Instalar pede permissão de administrador. Depois disso o PlayMonitor passa a monitorar sozinho assim que o Windows liga, sem precisar entrar na conta.';
   } else if (st.state === 'running') {
-    badge.textContent = '· ativo';
+    setBadge('Ativo', 'ok');
     hint.textContent = 'Este app está monitorando agora. Quando você fechar o app ou sair do Windows, o serviço continua monitorando.';
+  } else if (st.state === 'changing') {
+    setBadge('Iniciando…', 'warn');
+    hint.textContent = 'O Windows está iniciando ou parando o serviço.';
   } else {
-    badge.textContent = '· parado';
-    hint.textContent = 'O serviço está instalado mas parado. Reinicie o Windows ou remova e instale de novo.';
+    setBadge(st.state === 'stopped' ? 'Parado' : 'Estado desconhecido', 'warn');
+    hint.textContent = 'O serviço está instalado mas não está rodando. Reinicie o Windows ou remova e instale de novo.';
   }
 }
 async function toggleService() {
@@ -6060,6 +6197,7 @@ function openCfg() {
   renderStnList();
   updateLastBackupInfo();
   openModalEl('cfgModal');
+  setCfgTab(cfgActiveTab);   // reaplica a página atual (inclui religar o painel do celular se era ela)
   refreshStartupToggles();
 }
 function closeCfg() {

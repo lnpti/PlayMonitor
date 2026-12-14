@@ -641,9 +641,11 @@ const execP = (file, args) => new Promise(res => execFile(file, args, { windowsH
 async function queryService(name) {
   const r = await execP(sys32('sc.exe'), ['query', name]);
   if (/1060/.test(r.stdout + r.stderr)) return 'absent';
-  const m = /STATE\s*:\s*\d+\s+(\w+)/.exec(r.stdout);
+  // A palavra "STATE" muda com o idioma do Windows ("ESTADO" em português); o código
+  // numérico e o nome do estado (RUNNING, STOPPED...) não mudam.
+  const m = /:\s*\d+\s+(RUNNING|STOPPED|START_PENDING|STOP_PENDING|PAUSE_PENDING|CONTINUE_PENDING|PAUSED)/.exec(r.stdout);
   if (!m) return r.err ? 'absent' : 'unknown';
-  return m[1] === 'RUNNING' ? 'running' : m[1] === 'STOPPED' ? 'stopped' : m[1].toLowerCase();
+  return m[1] === 'RUNNING' ? 'running' : m[1] === 'STOPPED' ? 'stopped' : m[1].endsWith('PENDING') ? 'changing' : 'paused';
 }
 async function currentUserSid() {
   const r = await execP(sys32('whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
