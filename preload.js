@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('modbusAPI', {
 
 contextBridge.exposeInMainWorld('snmpAPI', {
   get: (host, port, community, oids) => ipcRenderer.invoke('snmp-get', { host, port, community, oids }),
+  walk: (host, port, community, baseOid) => ipcRenderer.invoke('snmp-walk', { host, port, community, baseOid }),
 });
 
 contextBridge.exposeInMainWorld('updateAPI', {

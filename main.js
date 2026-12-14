@@ -416,6 +416,47 @@ ipcMain.handle('snmp-get', async (event, { host, port, community, oids }) => {
   return snmpGet(host, port, community, oids);
 });
 
+// Varredura (snmpwalk) de uma subárvore — ferramenta pra descobrir os OIDs de um
+// transmissor novo quando ainda não se tem o MIB. Só leitura (GETBULK/GETNEXT).
+const SNMP_WALK_MAX_ROWS = 4000;
+const SNMP_WALK_MAX_MS = 90000;
+function snmpFormatValue(v) {
+  if (Buffer.isBuffer(v)) {
+    const printable = v.length > 0 && v.every(b => b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127));
+    return printable ? v.toString('utf8') : (v.length ? '0x' + v.toString('hex') : '');
+  }
+  return v;
+}
+function snmpWalk(host, port, community, baseOid) {
+  return new Promise((resolve) => {
+    let settled = false, timer = null, session;
+    const rows = [];
+    let truncated = false;
+    const finish = (val) => { if (settled) return; settled = true; if (timer) clearTimeout(timer); try { session && session.close(); } catch (e) {} resolve(val); };
+    try {
+      session = snmp.createSession(host, community || 'public', { port: Number(port) || 161, version: snmp.Version2c, timeout: 4000, retries: 1 });
+    } catch (e) { finish({ success: false, error: e.message || String(e) }); return; }
+    session.on('error', (err) => finish({ success: false, error: (err && err.message) || String(err) }));
+    timer = setTimeout(() => finish(rows.length ? { success: true, rows, truncated: true } : { success: false, error: 'tempo esgotado' }), SNMP_WALK_MAX_MS);
+    session.subtree(baseOid, 20, (varbinds) => {
+      for (const vb of varbinds) {
+        if (snmp.isVarbindError(vb)) continue;
+        if (rows.length >= SNMP_WALK_MAX_ROWS) { truncated = true; continue; }
+        rows.push({ oid: vb.oid, value: snmpFormatValue(vb.value) });
+      }
+    }, (error) => {
+      if (error && !rows.length) finish({ success: false, error: error.message || String(error) });
+      else finish({ success: true, rows, truncated });
+    });
+  });
+}
+ipcMain.handle('snmp-walk', async (event, { host, port, community, baseOid }) => {
+  if (!host || typeof host !== 'string') return { success: false, error: 'host inválido' };
+  const base = String(baseOid || '1.3.6.1.4.1').trim();
+  if (!/^\d+(\.\d+)*$/.test(base)) return { success: false, error: 'OID base inválido' };
+  return snmpWalk(host, port, community, base);
+});
+
 // ── Backup automático da configuração ──
 // Grava em arquivo (não em localStorage) de propósito: o objetivo é
 // sobreviver a um localStorage/perfil do Chromium corrompido, não só a

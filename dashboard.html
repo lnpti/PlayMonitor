@@ -116,6 +116,18 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .cfg-page-body{flex:1;min-height:0;overflow-y:auto;padding:0 6px 18px 0}
 .cfg-page-body.split{display:flex;gap:14px;overflow:hidden;padding:0 0 14px}
 .cfg-ft-note{font-size:11px;color:var(--muted)}
+.snmpmap-hint{font-size:11px;line-height:1.5;color:var(--muted);margin-bottom:8px;max-width:70ch}
+.snmpmap-row{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center;margin-bottom:6px}
+.snmpmap-name{font-size:12px;font-weight:600}
+.snmpmap-ext{display:flex;align-items:center;gap:6px;min-width:90px}
+.snmpexp-bar{display:flex;gap:10px;align-items:flex-end;padding:12px 18px;border-bottom:1px solid var(--bdr);flex-shrink:0}
+.snmpexp-body{flex:1;min-height:0;overflow-y:auto;padding:8px 18px}
+.snmpexp-empty{padding:40px 10px;text-align:center;font-size:12px;line-height:1.7;color:var(--muted)}
+.snmpexp-count{font-size:11px;color:var(--muted);padding:4px 0 8px}
+.snmpexp-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-bottom:1px solid var(--bdr);font-size:12px}
+.snmpexp-row.on{background:var(--accent-dim)}
+.snmpexp-oid{flex:0 0 280px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snmpexp-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* cartões de configuração: título opcional + linhas "texto à esquerda, controle à direita" */
 .set-card{border:1px solid var(--bdr);border-radius:var(--rs);background:var(--surf);margin-bottom:14px;flex-shrink:0}
 .set-card-hd{padding:11px 16px;border-bottom:1px solid var(--bdr)}
@@ -1252,6 +1264,26 @@ body.dragging-group *{cursor:grabbing!important}
         Salvar e Aplicar
       </button>
     </div>
+  </div>
+</div>
+
+<!-- Explorador de OIDs SNMP -->
+<div id="snmpExplorerModal" class="modal-overlay" style="z-index:210" onclick="if(event.target===this)closeSnmpExplorer()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="snmpExpTitle" style="max-width:820px;height:min(640px,calc(100vh - 64px))">
+    <div class="modal-hd">
+      <span class="modal-hd-title" id="snmpExpTitle">Explorar OIDs · <span id="snmpExpHost" style="font-weight:500;color:var(--muted)"></span></span>
+      <button class="modal-close" onclick="closeSnmpExplorer()" title="Fechar" aria-label="Fechar explorador">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="snmpexp-bar">
+      <label class="set-field" style="flex:0 0 190px"><span>OID base</span><input type="text" class="inp" id="snmpExpBase" value="1.3.6.1.4.1"></label>
+      <label class="set-field" style="flex:1;min-width:0"><span>Filtrar (OID ou valor)</span><input type="text" class="inp" id="snmpExpFilter" placeholder="ex.: 5000, temp, 3.1" oninput="renderSnmpExplorer()"></label>
+      <button class="btn btn-p" id="snmpExpRun" onclick="runSnmpWalk()">Varrer</button>
+      <button class="btn" id="snmpExpCopy" onclick="snmpExplorerCopy()" style="display:none">Copiar lista</button>
+    </div>
+    <div class="snmpexp-body" id="snmpExpBody"></div>
+    <div class="modal-ft"><span class="cfg-ft-note">Leitura apenas. Escolha "usar como…" na linha certa e feche; depois salve a configuração.</span></div>
   </div>
 </div>
 
@@ -2805,13 +2837,56 @@ function parseRUSData(values) {
     audioLeft: num('audioLeft'), audioRight: num('audioRight'), audioMpx: num('audioMpx'),
   };
 }
+/* ── SNMP "mapeado" (qualquer transmissor com SNMP, ex.: Linear Denki EC800) ──
+   Em vez de OIDs fixos no código, cada rádio guarda o seu mapa em stn.snmpMap:
+     fwd / ref   -> { oid, scale }  (scale = multiplicador pra chegar em Watts)
+     temp        -> { oid, scale }  (scale = multiplicador pra chegar em °C)
+     fail        -> { oid, op: 'ne'|'eq', val }  (falha quando valor <op> val)
+     status      -> { oid }         (texto mostrado junto da falha)
+   O resultado tem o mesmo formato do parseRUSData, então card, alertas,
+   histórico e celular funcionam sem nenhum caso especial. */
+const SNMP_MAP_FIELDS = ['fwd', 'ref', 'temp', 'fail', 'status'];
+function snmpIsCustom(stn) { return stn.snmpProfile === 'custom'; }
+function snmpNormOid(s) { return String(s || '').trim().replace(/^\./, ''); }
+function snmpMapOids(stn) {
+  const m = stn.snmpMap || {};
+  return SNMP_MAP_FIELDS.map(k => snmpNormOid(m[k]?.oid)).filter(Boolean);
+}
+function parseCustomSNMP(stn, values) {
+  const m = stn.snmpMap || {};
+  const scaled = (k) => {
+    const oid = snmpNormOid(m[k]?.oid); if (!oid) return null;
+    const v = values[oid]; if (v == null || v === '' || isNaN(Number(v))) return null;
+    const sc = Number(m[k].scale); return Number(v) * (isFinite(sc) && sc !== 0 ? sc : 1);
+  };
+  const fwd = scaled('fwd'), ref = scaled('ref'), temp = scaled('temp');
+  let failState = false;
+  const failOid = snmpNormOid(m.fail?.oid);
+  if (failOid && values[failOid] != null) {
+    const v = Number(values[failOid]), t = Number(m.fail.val ?? 0);
+    if (!isNaN(v)) failState = (m.fail.op === 'eq') ? v === t : v !== t;
+  }
+  const statusOid = snmpNormOid(m.status?.oid);
+  const statusText = statusOid && values[statusOid] != null ? String(values[statusOid]) : '';
+  return {
+    _isSNMP: true, _custom: true,
+    fwd, fwdInt: null, ref, refInt: null, rfIn: null,
+    vswr: rusComputeVSWR(fwd, ref), temp, statusText, powerState: fwd == null ? null : (fwd > 0 ? 'Ligado' : 'Desligado'),
+    bladeCount: null, activeBladeCount: null, battery: null, siteTemp: null, siteHumidity: null,
+    stationName: '', frequency: null, failState, warnings: null, errors: null,
+    preset: null, exciterActive: null, exciterInput: null, audioLeft: null, audioRight: null, audioMpx: null,
+  };
+}
 async function fetchSNMPStn(stn) {
   try {
     if (!window.snmpAPI) throw new Error('SNMP indisponível neste app');
     if (!stn.snmpHost) throw new Error('Host SNMP não configurado');
-    const res = await window.snmpAPI.get(stn.snmpHost, stn.snmpPort || 161, stn.snmpCommunity || 'public', RUS_OID_LIST);
+    const custom = snmpIsCustom(stn);
+    const oids = custom ? snmpMapOids(stn) : RUS_OID_LIST;
+    if (!oids.length) throw new Error('Nenhum OID mapeado (use "Explorar OIDs" na configuração da rádio)');
+    const res = await window.snmpAPI.get(stn.snmpHost, stn.snmpPort || 161, stn.snmpCommunity || 'public', oids);
     if (!res.success) throw new Error(res.error || 'Falha SNMP');
-    live[stn.id] = { data: parseRUSData(res.values), err: null, loading: false, ts: Date.now() };
+    live[stn.id] = { data: custom ? parseCustomSNMP(stn, res.values) : parseRUSData(res.values), err: null, loading: false, ts: Date.now() };
   } catch (e) {
     const prev = live[stn.id];
     live[stn.id] = { data: prev?.data||null, err: e.message||'Falha na conexão SNMP', loading: false, ts: prev?.ts||null };
@@ -3271,23 +3346,23 @@ function renderSNMPCard(stn, st, opts = {}) {
           <div class="ref-row">
             <div class="mm"><span class="mm-lbl">Refletida</span><span class="mm-val">${d.ref!=null ? (d.ref/1000).toFixed(2)+' kW' : '—'}</span></div>
             <div class="mm"><span class="mm-lbl">VSWR</span><span class="mm-val ${stClass(vs)}">${d.vswr!=null ? d.vswr.toFixed(2)+':1' : '—'}</span></div>
-            <div class="mm"><span class="mm-lbl">Entrada RF</span><span class="mm-val">${n(d.rfIn,0)} W</span></div>
+            ${d.rfIn!=null ? `<div class="mm"><span class="mm-lbl">Entrada RF</span><span class="mm-val">${n(d.rfIn,0)} W</span></div>` : ''}
           </div>
         </div>
-        <div class="m-sec">
+        ${(d.bladeCount!=null || d.activeBladeCount!=null || d.battery!=null) ? `<div class="m-sec">
           <div class="sec-lbl">Módulos (Blades)</div>
           <div style="margin-bottom:8px">
             <div class="mm-lbl" style="margin-bottom:3px">Ativos</div>
             <div style="display:flex;align-items:baseline;gap:4px"><span class="pa-v">${n(d.activeBladeCount,0)}</span><span style="color:var(--muted);font-size:12px">/ ${n(d.bladeCount,0)}</span></div>
           </div>
           ${d.battery!=null ? `<div><div class="mm-lbl" style="margin-bottom:3px">Bateria</div><div class="bat-row">${icoBattery} <span class="bat-v">${n(d.battery,0)}</span></div></div>` : ''}
-        </div>
+        </div>` : ''}
         <div class="m-sec">
           <div class="sec-lbl">Temperatura Interna</div>
           <div class="tmp-big ${stClass(ts)}">${n(d.temp)}°C</div>
           <div class="ref-row" style="margin-top:10px">
-            <div class="mm"><span class="mm-lbl">Site (amb.)</span><span class="mm-val">${d.siteTemp!=null ? n(d.siteTemp)+'°C' : '—'}</span></div>
-            <div class="mm"><span class="mm-lbl">Umidade</span><span class="mm-val">${d.siteHumidity!=null ? n(d.siteHumidity)+'%' : '—'}</span></div>
+            ${d.siteTemp!=null ? `<div class="mm"><span class="mm-lbl">Site (amb.)</span><span class="mm-val">${n(d.siteTemp)}°C</span></div>` : ''}
+            ${d.siteHumidity!=null ? `<div class="mm"><span class="mm-lbl">Umidade</span><span class="mm-val">${n(d.siteHumidity)}%</span></div>` : ''}
           </div>
         </div>
       </div>
@@ -3314,7 +3389,7 @@ function renderSNMPCard(stn, st, opts = {}) {
       </div>
       <div class="c-foot">
         <div style="display:flex;align-items:center;gap:6px">
-          <span class="chip">SNMP · Synteck RUS</span>
+          <span class="chip">${d._custom ? 'SNMP · OIDs mapeados' : 'SNMP · Synteck RUS'}</span>
         </div>
         <div></div>
         ${st.ts ? `<span>Atualizado: ${new Date(st.ts).toLocaleTimeString('pt-BR')}</span>` : ''}
@@ -5256,7 +5331,7 @@ function stnRowHtml(s, gId) {
     </div>
     <div id="stnbody-${s.id}" style="display:${collapsed?'none':''};margin-top:10px">
       <div class="stn-row-main">
-        <div><div class="lbl">Tipo</div><select class="inp" onchange="updStn('${s.id}','txType',this.value);renderStnList()"><option value="standard" ${(s.txType||'standard')==='standard'?'selected':''}>Synteck XT</option><option value="bt" ${s.txType==='bt'?'selected':''}>BT APP10</option><option value="snmp" ${s.txType==='snmp'?'selected':''}>Synteck RUS (SNMP)</option></select></div>
+        <div><div class="lbl">Tipo</div><select class="inp" onchange="updStn('${s.id}','txType',this.value);renderStnList()"><option value="standard" ${(s.txType||'standard')==='standard'?'selected':''}>Synteck XT</option><option value="bt" ${s.txType==='bt'?'selected':''}>BT APP10</option><option value="snmp" ${s.txType==='snmp'?'selected':''}>SNMP</option></select></div>
         ${s.txType==='snmp' ? `
         <div><div class="lbl">Host / IP</div><input type="text" class="inp" placeholder="187.0.1.47" value="${esc(s.snmpHost||'')}" onchange="updStn('${s.id}','snmpHost',this.value)"></div>
         <div><div class="lbl">Porta</div><input type="number" class="inp" placeholder="161" value="${esc(s.snmpPort||'')}" min="1" max="65535" onchange="updStn('${s.id}','snmpPort',+this.value)"></div>
@@ -5274,6 +5349,14 @@ function stnRowHtml(s, gId) {
         <div class="lbl">Community SNMP</div>
         <input type="text" class="inp" placeholder="public" value="${esc(s.snmpCommunity||'')}" onchange="updStn('${s.id}','snmpCommunity',this.value)">
       </div>
+      <div class="stn-row-stream">
+        <div class="lbl">Modelo SNMP</div>
+        <select class="inp" onchange="updStn('${s.id}','snmpProfile',this.value);renderStnList()">
+          <option value="rus" ${!snmpIsCustom(s)?'selected':''}>Synteck RUS (OIDs prontos)</option>
+          <option value="custom" ${snmpIsCustom(s)?'selected':''}>Outro, ex.: Linear Denki EC800 (mapear OIDs)</option>
+        </select>
+      </div>
+      ${snmpIsCustom(s) ? snmpMapEditorHtml(s) : ''}
       ` : ''}
       <div class="stn-row-stream" style="align-items:start">
         <div class="lbl">Alerta de potência (vale pra qualquer tipo de transmissor)</div>
@@ -5281,7 +5364,7 @@ function stnRowHtml(s, gId) {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
             <span style="font-size:11px;color:var(--muted)">Potência nominal</span>
             <input type="number" class="inp" style="width:80px" step="0.1" min="0" placeholder="kW" value="${s.pwrNominalKw ?? ''}" onchange="updStn('${s.id}','pwrNominalKw',this.value?+this.value:null)">
-            <span style="font-size:11px;color:var(--muted)">kW ${s.txType==='snmp'?'(obrigatório aqui pra alertar por % — a RUS não informa um alvo próprio)':'(opcional — sem isso, usa o alvo que o transmissor relata)'}</span>
+            <span style="font-size:11px;color:var(--muted)">kW ${s.txType==='snmp'?'(obrigatório aqui pra alertar por % — o SNMP não informa um alvo próprio)':'(opcional — sem isso, usa o alvo que o transmissor relata)'}</span>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
             <span style="font-size:11px;color:var(--muted)">Alertar se cair abaixo de</span>
@@ -5835,6 +5918,94 @@ function removeStn(id) {
   stopPoll(id); delete live[id]; delete liveStream[id];
   (gone?.generators||[]).forEach(gen => { stopGenPoll(gen.id); delete liveGen[gen.id]; delete liveGenModbus[gen.id]; });
   renderStnList(); renderAll();
+}
+
+/* ── Editor do mapa SNMP + explorador de OIDs ── */
+const SNMP_MAP_LABELS = {
+  fwd: 'Potência direta', ref: 'Potência refletida', temp: 'Temperatura', fail: 'Alarme / falha', status: 'Texto de status',
+};
+function updSnmpMap(id, key, prop, val) {
+  for (const gr of cfg.groups) { const s = gr.stations.find(x => x.id === id); if (s) {
+    s.snmpMap = s.snmpMap || {};
+    s.snmpMap[key] = s.snmpMap[key] || {};
+    if (val === '' || val == null) delete s.snmpMap[key][prop]; else s.snmpMap[key][prop] = val;
+    return;
+  } }
+}
+function snmpMapEditorHtml(s) {
+  const m = s.snmpMap || {};
+  const oidInp = (k) => `<input type="text" class="inp" placeholder="1.3.6.1.4.1…" value="${esc(m[k]?.oid||'')}" onchange="updSnmpMap('${s.id}','${k}','oid',this.value.trim())">`;
+  const scaleInp = (k, ph) => `<input type="number" class="inp" style="width:90px" step="any" placeholder="${ph}" value="${m[k]?.scale ?? ''}" onchange="updSnmpMap('${s.id}','${k}','scale',this.value===''?null:+this.value)">`;
+  const row = (k, extra) => `<div class="snmpmap-row"><div class="snmpmap-name">${SNMP_MAP_LABELS[k]}</div>${oidInp(k)}<div class="snmpmap-ext">${extra||''}</div></div>`;
+  const failExtra = `<select class="inp" style="width:auto" onchange="updSnmpMap('${s.id}','fail','op',this.value)"><option value="ne" ${(m.fail?.op||'ne')==='ne'?'selected':''}>falha se ≠</option><option value="eq" ${m.fail?.op==='eq'?'selected':''}>falha se =</option></select><input type="number" class="inp" style="width:70px" step="any" value="${m.fail?.val ?? 0}" onchange="updSnmpMap('${s.id}','fail','val',+this.value)">`;
+  return `<div class="stn-row-stream" style="align-items:start">
+    <div class="lbl">Mapa de OIDs</div>
+    <div>
+      <div class="snmpmap-hint">Informe o OID de cada leitura (do MIB do fabricante ou pelo explorador) e o multiplicador pra chegar em <b>Watts</b> (potências) ou <b>°C</b> (temperatura). Ex.: valor em kW → 1000; em décimos de °C → 0,1.</div>
+      ${row('fwd', scaleInp('fwd', '× p/ W'))}
+      ${row('ref', scaleInp('ref', '× p/ W'))}
+      ${row('temp', scaleInp('temp', '× p/ °C'))}
+      ${row('fail', failExtra)}
+      ${row('status', '')}
+      <div style="margin-top:8px"><button type="button" class="btn" onclick="openSnmpExplorer('${s.id}')">Explorar OIDs do equipamento</button></div>
+    </div>
+  </div>`;
+}
+
+let snmpExplorer = { stnId: null, rows: [], truncated: false, busy: false, err: '' };
+function findStnById(id) { for (const gr of cfg.groups) { const s = gr.stations.find(x => x.id === id); if (s) return s; } return null; }
+function openSnmpExplorer(stnId) {
+  const s = findStnById(stnId); if (!s) return;
+  if (!s.snmpHost) { alert('Informe o Host / IP do transmissor primeiro.'); return; }
+  snmpExplorer = { stnId, rows: [], truncated: false, busy: false, err: '' };
+  document.getElementById('snmpExpBase').value = '1.3.6.1.4.1';
+  document.getElementById('snmpExpFilter').value = '';
+  renderSnmpExplorer();
+  openModalEl('snmpExplorerModal');
+}
+function closeSnmpExplorer() { closeModalEl('snmpExplorerModal'); }
+async function runSnmpWalk() {
+  const s = findStnById(snmpExplorer.stnId); if (!s || snmpExplorer.busy) return;
+  if (!window.snmpAPI?.walk) { snmpExplorer.err = 'Explorador indisponível neste app.'; renderSnmpExplorer(); return; }
+  snmpExplorer.busy = true; snmpExplorer.err = ''; renderSnmpExplorer();
+  const base = document.getElementById('snmpExpBase').value.trim() || '1.3.6.1.4.1';
+  const res = await window.snmpAPI.walk(s.snmpHost, s.snmpPort || 161, s.snmpCommunity || 'public', base);
+  snmpExplorer.busy = false;
+  if (!res.success) { snmpExplorer.err = res.error || 'Falha na varredura'; snmpExplorer.rows = []; }
+  else { snmpExplorer.rows = res.rows; snmpExplorer.truncated = !!res.truncated; }
+  renderSnmpExplorer();
+}
+function snmpExplorerAssign(idx, key) {
+  const s = findStnById(snmpExplorer.stnId); const row = snmpExplorer.rows[idx]; if (!s || !row || !key) return;
+  s.snmpMap = s.snmpMap || {}; s.snmpMap[key] = s.snmpMap[key] || {};
+  s.snmpMap[key].oid = row.oid;
+  renderStnList(); renderSnmpExplorer();
+}
+function snmpExplorerCopy() {
+  const txt = snmpExplorer.rows.map(r => r.oid + ' = ' + r.value).join('\n');
+  navigator.clipboard?.writeText(txt).then(() => { const b = document.getElementById('snmpExpCopy'); const o = b.textContent; b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = o; }, 1500); });
+}
+function renderSnmpExplorer() {
+  const s = findStnById(snmpExplorer.stnId);
+  const body = document.getElementById('snmpExpBody'); if (!body) return;
+  document.getElementById('snmpExpHost').textContent = s ? s.snmpHost + (s.snmpPort && +s.snmpPort !== 161 ? ':' + s.snmpPort : '') : '';
+  document.getElementById('snmpExpRun').disabled = snmpExplorer.busy;
+  document.getElementById('snmpExpRun').textContent = snmpExplorer.busy ? 'Varrendo…' : (snmpExplorer.rows.length ? 'Varrer de novo' : 'Varrer');
+  document.getElementById('snmpExpCopy').style.display = snmpExplorer.rows.length ? '' : 'none';
+  if (snmpExplorer.err) { body.innerHTML = `<div class="snmpexp-empty" style="color:var(--crit)">${esc(snmpExplorer.err)}<br><span style="color:var(--muted)">Confira IP, porta, community e se o SNMP está habilitado no equipamento.</span></div>`; return; }
+  if (snmpExplorer.busy) { body.innerHTML = '<div class="snmpexp-empty">Lendo o equipamento… pode levar alguns segundos.</div>'; return; }
+  if (!snmpExplorer.rows.length) { body.innerHTML = '<div class="snmpexp-empty">Clique em <b>Varrer</b> para listar os OIDs que o transmissor responde.</div>'; return; }
+  const f = document.getElementById('snmpExpFilter').value.trim().toLowerCase();
+  const map = s?.snmpMap || {};
+  const assigned = {};
+  SNMP_MAP_FIELDS.forEach(k => { const o = snmpNormOid(map[k]?.oid); if (o) assigned[o] = k; });
+  const idxs = [];
+  snmpExplorer.rows.forEach((r, i) => { if (!f || r.oid.includes(f) || String(r.value).toLowerCase().includes(f)) idxs.push(i); });
+  const shown = idxs.slice(0, 400);
+  const opts = '<option value="">usar como…</option>' + SNMP_MAP_FIELDS.map(k => `<option value="${k}">${SNMP_MAP_LABELS[k]}</option>`).join('');
+  body.innerHTML = `<div class="snmpexp-count">${idxs.length} de ${snmpExplorer.rows.length} OIDs${snmpExplorer.truncated ? ' (lista cortada no limite)' : ''}${idxs.length > shown.length ? ' — mostrando os 400 primeiros, use o filtro' : ''}</div>`
+    + shown.map(i => { const r = snmpExplorer.rows[i]; const a = assigned[r.oid];
+      return `<div class="snmpexp-row${a?' on':''}"><div class="snmpexp-oid">${esc(r.oid)}</div><div class="snmpexp-val" title="${esc(r.value)}">${esc(r.value)}</div>${a ? `<span class="chip">${SNMP_MAP_LABELS[a]}</span>` : ''}<select class="inp" style="width:auto" onchange="snmpExplorerAssign(${i},this.value);this.value=''">${opts}</select></div>`; }).join('');
 }
 
 function updStn(id, k, v) {
@@ -7189,7 +7360,7 @@ function mobileGenInfo(gen) {
 
 function mobileStationInfo(stn) {
   const st = live[stn.id], d = st?.data;
-  const kind = stn.txType === 'bt' ? 'BT' : stn.txType === 'snmp' ? 'RUS' : hasTelemetryUrl(stn) ? 'XT' : 'Stream';
+  const kind = stn.txType === 'bt' ? 'BT' : stn.txType === 'snmp' ? (snmpIsCustom(stn) ? 'SNMP' : 'RUS') : hasTelemetryUrl(stn) ? 'XT' : 'Stream';
   const out = { id: stn.id, name: stn.name, kind, status: stationStatus(stn), maint: mobileMaint(stn.id) };
   if (kind !== 'Stream') {
     out.reachable = !!d;                        // sem dado = fora do ar (o dado velho é descartado após 3 falhas)
@@ -7213,7 +7384,7 @@ function mobileStationInfo(stn) {
         out.audio = { mpx: d.mpx };
       } else {
         out.freq = d.frequency != null ? d.frequency.toFixed(2) + ' MHz' : null;
-        out.rf = d.powerState === 'Ligado';
+        out.rf = d.powerState != null ? d.powerState === 'Ligado' : (d.fwd || 0) > 0;
         out.fault = d.failState ? mobScrub(d.statusText || 'Falha reportada pelo transmissor') : '';
         out.audio = { l: d.audioLeft, r: d.audioRight, mpx: d.audioMpx };
         if (d.bladeCount != null) out.blades = { active: d.activeBladeCount, total: d.bladeCount };
