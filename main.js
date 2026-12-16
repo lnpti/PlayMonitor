@@ -402,7 +402,11 @@ function snmpGet(host, port, community, oids) {
       for (const vb of varbinds) {
         if (snmp.isVarbindError(vb)) { values[vb.oid] = null; continue; }
         let v = vb.value;
-        if (Buffer.isBuffer(v)) v = v.toString('utf8');
+        if (Buffer.isBuffer(v)) {
+          // texto vira texto; bytes (MAC, data etc.) viram 0x… em vez de caracteres quebrados
+          const txt = v.toString('utf8').replace(/\0+$/, '');
+          v = /[\x00-\x08\x0e-\x1f\uFFFD]/.test(txt) ? '0x' + v.toString('hex') : txt;
+        }
         values[vb.oid] = v;
       }
       finish({ success: true, values });

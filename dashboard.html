@@ -90,6 +90,19 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .modal-hd{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--bdr);background:var(--surf2);border-radius:var(--r) var(--r) 0 0;flex-shrink:0;gap:10px}
 .modal-hd-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
 .modal-body{padding:14px;overflow-y:auto;flex:1}
+.ld-open{padding:3px 10px;border:1px solid var(--bdr);border-radius:var(--rs);background:transparent;color:var(--accent);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.ld-open:hover{background:var(--accent-dim)}
+.ld-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#ldModal .modal{max-width:1080px;height:min(780px,calc(100vh - 64px))}
+.ld-main{flex:1;display:flex;flex-direction:column;min-width:0}
+.ld-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--bdr)}
+.ld-bar .inp{flex:1;min-width:160px}
+.ld-scroll{flex:1;overflow-y:auto;padding:0 16px 16px}
+.ld-sub{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:16px 0 6px}
+.ld-row{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid var(--bdr);font-size:12.5px}
+.ld-row>span:last-child{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
+.ld-on{color:var(--crit,#ff4d6a)}
+.ld-note{font-size:11px;color:var(--muted);padding:10px 0}
 .modal-ft{display:flex;gap:8px;align-items:center;padding:11px 18px;border-top:1px solid var(--bdr);background:var(--surf2);border-radius:0 0 var(--r) var(--r);flex-shrink:0;flex-wrap:wrap}
 .modal-ft-right{margin-left:auto;display:flex;align-items:center;gap:8px}
 /* ── Configurações: navegação lateral agrupada + páginas ──
@@ -660,6 +673,27 @@ body.dragging-group *{cursor:grabbing!important}
 </div>
 
 <!-- Alert Log Modal -->
+<div id="ldModal" class="modal-overlay" onclick="if(event.target===this)closeLdDetails()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ldTitle">
+    <div class="modal-hd">
+      <span class="modal-hd-title" id="ldTitle">Todas as leituras</span>
+      <button class="modal-close" onclick="closeLdDetails()" title="Fechar" aria-label="Fechar">✕</button>
+    </div>
+    <div style="display:flex;flex:1;min-height:0">
+      <nav class="cfg-nav" id="ldNav" aria-label="Seções do transmissor"></nav>
+      <div class="ld-main">
+        <div class="ld-bar">
+          <input type="search" class="inp" id="ldSearch" placeholder="Buscar em todas as seções" aria-label="Buscar em todas as seções" oninput="ldSearchChanged()">
+          <label id="ldAllWrap" style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px"><input type="checkbox" id="ldAll" onchange="renderLd()"> mostrar alarmes inativos</label>
+          <button type="button" class="ld-open" onclick="loadLd(true)">Atualizar</button>
+          <span id="ldStatus" role="status" style="font-size:11px;color:var(--muted)"></span>
+        </div>
+        <div class="ld-scroll" id="ldBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="alertLogModal" class="modal-overlay" onclick="if(event.target===this)closeAlertLog()">
   <div class="modal" style="max-width:640px">
     <div class="modal-hd">
@@ -1287,6 +1321,7 @@ body.dragging-group *{cursor:grabbing!important}
   </div>
 </div>
 
+<script src="ld-mib.js"></script>
 <script>
 // Abrir/fechar qualquer modal passa por aqui — trava o scroll da página de
 // fundo enquanto pelo menos um estiver aberto. Sem isso, rolar o mouse
@@ -2885,61 +2920,56 @@ function parseCustomSNMP(stn, values) {
    com mais de uma gaveta precisariam dos ramos 3.4.2+ e 2.6.2+. */
 const LD_BASE = '1.3.6.1.4.1.25026.8.1.';
 const LD_OID = {
-  prog: '2.1.1', fwd: '2.1.2', ref: '2.1.3', dev: '2.3.8', vswr: '2.1.4', airIn: '2.6.1.1.4', rfOn: '2.6.1.1.12',
+  audSrc: '2.2.1', anL: '2.2.2', anR: '2.2.3', aesL: '2.2.4', aesR: '2.2.5', spL: '2.2.6', spR: '2.2.7',
+  mpxSrc: '2.3.1', prog: '2.1.1', fwd: '2.1.2', ref: '2.1.3', dev: '2.3.8', vswr: '2.1.4', airIn: '2.6.1.1.4', rfOn: '2.6.1.1.12',
   pallet1: '2.6.1.3.4', pallet2: '2.6.1.3.8', pallet3: '2.6.1.3.12', pallet4: '2.6.1.3.16',
 };
-const LD_ALARMS_GEN = (
-  'clockLockFail rfLoadFan highFpgaTemperature alcMaximum paHighTemperature psuLoadFan reflectedPowerError tooFewHpa powerAmpOff dpsFail mccbRack112v ' +
-  'mccbRack212v dcDcConnectionBoardExca dcDcConnectionBoardExcb upowerMeterFwdCommFail upowerMeterRfdCommFail otherExciterCommFail otherExciterFail ' +
-  'hpaReductionPowerByHpaFail hpaReducedPowerByPsu hpaReducedPowerByTrs hpaReducedpwrCriticalHightemp hpaReducedpwrSupcritHightemp hpaMutePowerByTemp ' +
-  'hpa01CommunicationFail hpa01 hpa02CommunicationFail hpa02 hpa03CommunicationFail hpa03 hpa04CommunicationFail hpa04 hpa05CommunicationFail hpa05 ' +
-  'hpa06CommunicationFail hpa06 hpa07CommunicationFail hpa07 hpa08CommunicationFail hpa08 hpa09CommunicationFail hpa09 hpa10CommunicationFail hpa10 ' +
-  'hpa11CommunicationFail hpa11 hpa12CommunicationFail hpa12 reducedPowerReflected reducedPwrFwdUpmCommFail outputPowerZero v12ExcFail v8ExcFail ' +
-  'v5ExcFail v3v3ExcFail remoteRfMute dl01 dl02 dl03 dl04 dl05 dl06 dummyLoad01CommunicationFail dummyLoad02CommunicationFail ' +
-  'dummyLoad03CommunicationFail dummyLoad04CommunicationFail dummyLoad05CommunicationFail dummyLoad06CommunicationFail interlockFail interlockLoadFail ' +
-  'audioLow analogLeftLow analogRightLow aesEbuLeftLow aesEbuRightLow spdifLeftLow spdifRightLow reducedPowerByDummyLoadFail alc rfMuteBySfnFail ' +
-  'reducedPowerSfn sfnOcxoUnlocked ocxoUnlocked topFan1Fail topFan2Fail topFan3Fail topFan4Fail umpxFail reducedPowerByHighCurrent dcDcConectionCommFail ' +
-  'mpxInternalLow mpxExternalLow mpxUmpxLow mpxAesLow mpxLow reducedPowerSchedulerEvent1 reducedPowerSchedulerEvent2 reducedPowerSchedulerEvent3 ' +
-  'reducedPowerSchedulerEvent4 reducedPowerSchedulerEvent5 reducedPowerSchedulerEvent6 reducedPowerSchedulerEvent7 powerSchedulerWarningEvent1 ' +
-  'powerSchedulerWarningEvent2 powerSchedulerWarningEvent3 powerSchedulerWarningEvent4 powerSchedulerWarningEvent5 powerSchedulerWarningEvent6 ' +
-  'powerSchedulerWarningEvent7 rfTransceiver reducedPowerExternalLoad '
-).trim().split(' ');
-const LD_ALARMS_HPA = (
-  'hpa Pa1CurrentHigh Pa1CurrentCriticalHigh Pa1AmplifierFailure Pa1CurrentUnbalance Pa1TemperatureHigh Pa1TempCriticalHigh Pa2CurrentHigh ' +
-  'Pa2CurrentCriticalHigh Pa2AmplifierFailure Pa2CurrentUnbalance Pa2TemperatureHigh Pa2TempCriticalHigh Pa3CurrentHigh Pa3CurrentCriticalHigh ' +
-  'Pa3AmplifierFailure Pa3CurrentUnbalance Pa3TemperatureHigh Pa3TempCriticalHigh Pa4CurrentHigh Pa4CurrentCriticalHigh Pa4AmplifierFailure ' +
-  'Pa4CurrentUnbalance Pa4TemperatureHigh Pa4TempCriticalHigh DriverCurrentHigh DriverCurrentLow DriverMainVoltageLow DriverOutputPowerHigh ' +
-  'Psu1AcLineVoltageHigh Psu1AclinevoltCritHigh Psu1AcLineVoltageLow Psu1AclineVoltCritLow Psu1CurrentHigh Psu1CurrentCriticalHig Psu1TemperatureHigh ' +
-  'Psu1TempCriticalHigh Psu1MainVoltageHigh Psu1MainVoltageLow Psu2AcLineVoltageHigh Psu2AclinevoltCritHigh Psu2AcLineVoltageLow Psu2AclineVoltCritLow ' +
-  'Psu2CurrentHigh Psu2CurrentCriticalHig Psu2TemperatureHigh Psu2TempCriticalHigh Psu2MainVoltageHigh Psu2MainVoltageLow Psu3AcLineVoltageHigh ' +
-  'Psu3AclinevoltCritHigh Psu3AcLineVoltageLow Psu3AclineVoltCritLow Psu3CurrentHigh Psu3CurrentCriticalHig Psu3TemperatureHigh Psu3TempCriticalHigh ' +
-  'Psu3MainVoltageHigh Psu3MainVoltageLow Psu4AcLineVoltageHigh Psu4AclinevoltCritHigh Psu4AcLineVoltageLow Psu4AclineVoltCritLow Psu4CurrentHigh ' +
-  'Psu4CurrentCriticalHig Psu4TemperatureHigh Psu4TempCriticalHigh Psu4MainVoltageHigh Psu4MainVoltageLow ForwardPwrCriticalHigh ReflecPwrCriticalHigh ' +
-  'RfShutdown PsuShutdown FanFailure1 FanFailure2 FanFailure3 FanFailure4 Psu1CommFailure Psu2CommFailure Psu3CommFailure Psu4CommFailure FwdCommFailure ' +
-  'RfdCommFailure InputAirTempHigh InpAirTempCritHigh RfInputLowLevel ReflectedByHardware '
-).trim().split(' ');
 const ldOid = (tail) => LD_BASE + tail + '.0';
-const LD_ALARM_LIST = [
-  ...LD_ALARMS_GEN.map((name, i) => ({ oid: ldOid('3.1.' + (i + 1)), name, src: '' })),
-  ...LD_ALARMS_HPA.map((name, i) => ({ oid: ldOid('3.4.1.1.' + (i + 1)), name, src: 'HPA: ' })),
-];
+const LD_ALARM_LIST = window.LD_MIB.filter(r => /^3\.(1|4\.1\.1)\.\d+$/.test(r[0]))
+  .map(r => ({ oid: ldOid(r[0]), name: r[1], src: r[0].startsWith('3.4.') ? 'HPA: ' : '' }));
 const LD_OID_LIST = [...Object.values(LD_OID).map(ldOid), ...LD_ALARM_LIST.map(a => a.oid)];
-function ldAlarmLabel(name) {
-  const t = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
-  return t.charAt(0).toUpperCase() + t.slice(1);
+/* Silêncio no EC800: o "nível de áudio" sai do pico de desvio. Mesmo mudo sobra o
+   piloto estéreo + RDS (até ~12 kHz), então esse é o zero; 75 kHz é 100%.
+   Fonte MPX "mpxlow" (4) = o próprio transmissor não vê sinal nenhum. */
+const LD_DEV_FLOOR_KHZ = 12, LD_DEV_FULL_KHZ = 75;
+function ldAudioPct(devKhz, mpxSrc) {
+  if (mpxSrc === 4) return 0;
+  if (devKhz == null) return null;
+  return Math.max(0, Math.min(100, (devKhz - LD_DEV_FLOOR_KHZ) / (LD_DEV_FULL_KHZ - LD_DEV_FLOOR_KHZ) * 100));
 }
+const ldPctToKhz = (pct) => LD_DEV_FLOOR_KHZ + pct / 100 * (LD_DEV_FULL_KHZ - LD_DEV_FLOOR_KHZ);
+/* Entradas L/R (centésimos de dBu na analógica, de dBFS nas digitais). A entrada
+   mostrada é a que o transmissor diz estar selecionada (0 analógica, 1 AES/EBU,
+   2 S/PDIF, 3 tom interno, 4 mudo, 5 sem áudio). */
+const LD_INPUTS = [
+  { keys: ['anL', 'anR'],   name: 'Analógica L/R', unit: 'dBu',  floor: -40, full: 10 },
+  { keys: ['aesL', 'aesR'], name: 'AES/EBU L/R',   unit: 'dBFS', floor: -50, full: 0 },
+  { keys: ['spL', 'spR'],   name: 'S/PDIF L/R',    unit: 'dBFS', floor: -50, full: 0 },
+];
+const LD_MPX_SOURCES = ['MPX interno', 'MPX externo', 'uMPX', 'MPX sobre AES', 'Sem MPX'];
+function ldInput(num) {
+  const src = num('audSrc'), inp = LD_INPUTS[src] || LD_INPUTS[0];
+  const [left, right] = inp.keys.map(k => { const v = num(k); return v == null ? null : v / 100; });
+  const max = left == null && right == null ? null : Math.max(left ?? -999, right ?? -999);
+  const pct = src === 4 || src === 5 ? 0 : src === 3 || max == null ? null
+    : Math.max(0, Math.min(100, (max - inp.floor) / (inp.full - inp.floor) * 100));
+  return { name: inp.name, unit: inp.unit, left, right, pct };
+}
+const ldPctToDb = (i, pct) => LD_INPUTS[i].floor + pct / 100 * (LD_INPUTS[i].full - LD_INPUTS[i].floor);
 function parseLDData(values) {
   const num = (k) => { const v = values[ldOid(LD_OID[k])]; return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); };
   const scaled = (k, div) => { const v = num(k); return v == null ? null : v / div; };
   const fwd = num('fwd'), ref = num('ref'), prog = num('prog'), rfOn = num('rfOn');
   const pallets = ['pallet1', 'pallet2', 'pallet3', 'pallet4'].map(k => scaled(k, 10)).filter(v => v != null && v > 0);
-  const alarms = LD_ALARM_LIST.filter(a => Number(values[a.oid]) === 1).map(a => a.src + ldAlarmLabel(a.name));
+  const alarms = LD_ALARM_LIST.filter(a => Number(values[a.oid]) === 1).map(a => a.src + a.name);
   return {
     _isSNMP: true, _ld: true,
     fwd, fwdInt: null, ref, refInt: null, rfIn: null,
     vswr: num('vswr') >= 100 ? num('vswr') / 100 : rusComputeVSWR(fwd, ref), temp: scaled('airIn', 10),
     palletMax: pallets.length ? Math.max(...pallets) : null,
     deviation: scaled('dev', 100),
+    audioPct: ldAudioPct(scaled('dev', 100), num('mpxSrc')),
+    input: ldInput(num), mpxSource: LD_MPX_SOURCES[num('mpxSrc')] || null,
     tgtKw: prog > 0 ? prog / 1000 : null,
     powerState: fwd == null ? null : (rfOn !== 0 && fwd > 0 ? 'Ligado' : 'Desligado'),
     failState: alarms.length > 0, alarms,
@@ -3436,6 +3466,8 @@ function renderSNMPCard(stn, st, opts = {}) {
             <div class="mm"><span class="mm-lbl">VSWR</span><span class="mm-val ${stClass(vs)}">${d.vswr!=null ? d.vswr.toFixed(2)+':1' : '—'}</span></div>
             ${d.tgtKw!=null ? `<div class="mm"><span class="mm-lbl">Programada</span><span class="mm-val">${d.tgtKw.toFixed(2)} kW</span></div>` : ''}
             ${d.deviation!=null ? `<div class="mm"><span class="mm-lbl">Desvio</span><span class="mm-val">${n(d.deviation,0)} kHz</span></div>` : ''}
+            ${d.mpxSource ? `<div class="mm"><span class="mm-lbl">No ar</span><span class="mm-val">${d.mpxSource}</span></div>` : ''}
+            ${d.input && d.input.left!=null ? `<div class="mm"><span class="mm-lbl">${d.input.name}</span><span class="mm-val">${n(d.input.left)} / ${n(d.input.right)} ${d.input.unit}</span></div>` : ''}
             ${d.rfIn!=null ? `<div class="mm"><span class="mm-lbl">Entrada RF</span><span class="mm-val">${n(d.rfIn,0)} W</span></div>` : ''}
           </div>
         </div>
@@ -3481,6 +3513,7 @@ function renderSNMPCard(stn, st, opts = {}) {
       <div class="c-foot">
         <div style="display:flex;align-items:center;gap:6px">
           <span class="chip">${d._ld ? 'SNMP · Linear Denki EC800' : d._custom ? 'SNMP · OIDs mapeados' : 'SNMP · Synteck RUS'}</span>
+          ${d._ld ? `<button type="button" class="ld-open" onclick="event.stopPropagation();openLdDetails('${stn.id}')">Todas as leituras</button>` : ''}
         </div>
         <div></div>
         ${st.ts ? `<span>Atualizado: ${new Date(st.ts).toLocaleTimeString('pt-BR')}</span>` : ''}
@@ -4248,6 +4281,7 @@ function extractAudioLevel(stn, cur) {
     return mode === 'mpx' ? (cur.mpx ?? null) : null;
   }
   if (stn.txType === 'snmp') {
+    if (stn.snmpProfile === 'ld') return (mode === 'mpx' ? cur.audioPct : cur.input?.pct) ?? null;   // MPX: desvio · L/R: entrada selecionada
     if (mode === 'mpx') return cur.audioMpx ?? null;
     if (cur.audioLeft == null && cur.audioRight == null) return null;
     return Math.max(cur.audioLeft ?? 0, cur.audioRight ?? 0);
@@ -5493,6 +5527,9 @@ function stnRowHtml(s, gId) {
               <button type="button" class="density-btn${s.audioInputMode==='mpx'?' active':''}" onclick="setAudioInputMode('${s.id}','mpx')">MPX</button>
               <button type="button" class="density-btn${s.audioInputMode==='lr'?' active':''}" onclick="setAudioInputMode('${s.id}','lr')">L / R</button>
             </div>
+            ${s.txType==='snmp' && s.snmpProfile==='ld' ? `<span style="font-size:10px;color:var(--muted)">${s.audioInputMode==='mpx'
+              ? `Alerta abaixo de ${ldPctToKhz(audioSilenceThresholdPct()).toFixed(0)} kHz de desvio.`
+              : `Alerta abaixo de ${ldPctToDb(0, audioSilenceThresholdPct()).toFixed(0)} dBu (analógica) ou ${ldPctToDb(1, audioSilenceThresholdPct()).toFixed(0)} dBFS (digital).`}</span>` : ''}
             ${s.txType==='bt' && s.audioInputMode==='lr' ? `<span style="font-size:10px;color:var(--warn)">BT não relata L/R separado — nesse modo, nada será monitorado aqui.</span>` : ''}
             ` : ''}
           </div>
@@ -6127,7 +6164,7 @@ function toggleNightPowerReduction(id) {
 function toggleAudioSilenceMonitor(id) {
   let s; for (const gr of cfg.groups) { s=gr.stations.find(s=>s.id===id); if(s) break; }
   if(!s) return;
-  s.audioInputMode = s.audioInputMode ? null : 'mpx';
+  s.audioInputMode = s.audioInputMode ? null : (s.txType === 'snmp' && s.snmpProfile === 'ld' ? 'lr' : 'mpx');   // EC800: níveis das entradas por padrão
   renderStnList();
 }
 function setAudioInputMode(id, mode) {
@@ -6865,6 +6902,107 @@ function renderAlertLogBody() {
 
 function openAlertLog() { renderAlertLogBody(); openModalEl('alertLogModal'); }
 function closeAlertLog() { closeModalEl('alertLogModal'); }
+
+/* ── Linear Denki: todas as leituras do MIB (somente leitura) ──
+   Lê só a seção aberta. Senhas e communities nunca são pedidas ao equipamento. */
+const LD_SECTIONS = [
+  ['Medições', [['2.1','Potência'],['2.2','Entradas de áudio'],['2.3','MPX e modulação'],['2.4','Placa base'],['2.5','Conexão DC'],['2.6','Gavetas de potência'],['2.7','Medidores de potência'],['2.8','Cargas'],['2.9','GPS'],['2.10','Referência de relógio'],['2.11','Versões'],['2.12','Licenças']]],
+  ['Alarmes', [['3.1','Gerais'],['3.4','Das gavetas'],['3.5','Das cargas']]],
+  ['Ajustes (só leitura)', [['1.1','Transmissor'],['1.2','Fonte de áudio'],['1.4','Pré-ênfase'],['1.5','MPX'],['1.6','Limitador'],['1.7','SFN'],['1.8','Modulador FM'],['1.9','Referência de relógio'],['1.10','Excitador duplo'],['1.11','Máscara de alarmes'],['1.12','Data e hora'],['1.15','Mute remoto'],['1.16','Licença'],['1.17','Reinício']]],
+  ['Rede', [['4.1','Gerência'],['4.3','Stream 1'],['4.2','Stream 2'],['4.4','SNMP']]],
+];
+let ld = { stnId: null, sec: '2.1', values: {}, busy: false, err: '', ts: 0, q: '', timer: null };
+const ldSecOf = (tail) => tail.split('.').slice(0, 2).join('.');
+const ldDrawer = (tail) => /^(2\.[68]|3\.[45])\./.test(tail) ? tail.split('.')[2] : null;
+function openLdDetails(stnId) {
+  const stn = findStnById(stnId); if (!stn) return;
+  ld = { stnId, sec: '2.1', values: {}, busy: false, err: '', ts: 0, q: '', timer: null };
+  document.getElementById('ldSearch').value = '';
+  document.getElementById('ldAll').checked = false;
+  document.getElementById('ldTitle').textContent = stn.name + ' · todas as leituras';
+  document.getElementById('ldModal').classList.add('open');
+  loadLd();
+}
+function closeLdDetails() { ld.stnId = null; closeModalEl('ldModal'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && ld.stnId) closeLdDetails(); });
+function setLdSection(sec) { ld.sec = sec; ld.q = ''; document.getElementById('ldSearch').value = ''; loadLd(); }
+function ldSearchChanged() {
+  clearTimeout(ld.timer);
+  ld.timer = setTimeout(() => { ld.q = document.getElementById('ldSearch').value.trim().toLowerCase(); loadLd(); }, 300);
+}
+function ldVisibleRows() {
+  if (ld.q) return window.LD_MIB.filter(r => (r[1] + ' ' + r[2] + ' ' + r[7]).toLowerCase().includes(ld.q)).slice(0, 200);
+  return window.LD_MIB.filter(r => ldSecOf(r[0]) === ld.sec);
+}
+async function loadLd(force) {
+  const stn = findStnById(ld.stnId); if (!stn) return;
+  if (ld.busy) { ld.again = true; return; }
+  let rows = ldVisibleRows();
+  // nas gavetas/cargas é preciso saber quais existem de fato
+  if (!ld.q && (ld.sec === '3.4' || ld.sec === '3.5')) rows = rows.concat(window.LD_MIB.filter(r => ldSecOf(r[0]) === (ld.sec === '3.4' ? '2.6' : '2.8')));
+  const want = rows.filter(r => !r[6] && (force || !(ldOid(r[0]) in ld.values))).map(r => ldOid(r[0]));
+  ld.err = '';
+  if (want.length) {
+    ld.busy = true;
+    const mine = ld.stnId;
+    for (let i = 0; i < want.length && ld.stnId === mine; i += 40) {
+      document.getElementById('ldStatus').textContent = `Lendo… ${Math.round(i / want.length * 100)}%`;
+      const res = await window.snmpAPI.get(stn.snmpHost, stn.snmpPort || 161, stn.snmpCommunity || 'public', want.slice(i, i + 40));
+      if (!res.success) { ld.err = res.error || 'Falha SNMP'; break; }
+      if (ld.stnId === mine) Object.assign(ld.values, res.values);
+    }
+    ld.busy = false;
+    ld.ts = Date.now();
+    if (ld.again) { ld.again = false; return loadLd(); }
+  }
+  renderLd();
+}
+function ldFormat(row, v) {
+  const [, , , dec, unit, en] = row;
+  if (v == null || v === '') return '—';
+  if (en) return en[v] ?? String(v);
+  if (/^System (Date|Time)$/.test(row[1]) && Number(v) > 0) return new Date(Number(v) * 1000).toLocaleString('pt-BR', { timeZone: 'UTC' }) + ' (relógio do transmissor)';
+  if (dec && !isNaN(Number(v))) v = (Number(v) / Math.pow(10, dec)).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  return unit ? v + ' ' + unit : String(v);
+}
+function renderLd() {
+  if (!ld.stnId) return;
+  const alarmView = !ld.q && ld.sec[0] === '3';
+  document.getElementById('ldNav').innerHTML = LD_SECTIONS.map(([g, items]) => `<div class="cfg-nav-group">${g}</div>` + items.map(([k, t]) =>
+    `<button type="button" class="cfg-nav-item${!ld.q && ld.sec === k ? ' active' : ''}" ${!ld.q && ld.sec === k ? 'aria-current="page"' : ''} onclick="setLdSection('${k}')">${t}</button>`).join('')).join('');
+  document.getElementById('ldAllWrap').style.display = alarmView ? 'flex' : 'none';
+  document.getElementById('ldStatus').textContent = ld.err ? ld.err : ld.ts ? 'Lido às ' + new Date(ld.ts).toLocaleTimeString('pt-BR') : '';
+  const val = (r) => ld.values[ldOid(r[0])];
+  // gaveta/carga sem nenhum dado = posição vazia no equipamento
+  const present = new Set(), known = new Set();
+  for (const r of window.LD_MIB) {
+    const d = ldDrawer(r[0]); if (d == null || r[0][0] !== '2') continue;
+    const v = val(r); if (v === undefined) continue;
+    const key = r[0].split('.')[1] + ':' + d; known.add(key);
+    if (v != null && v !== 0 && v !== '-----' && v !== '') present.add(key);
+  }
+  const drawerKey = (r) => { const d = ldDrawer(r[0]); if (d == null) return null; const m = r[0].split('.')[1]; return (m === '4' ? '6' : m === '5' ? '8' : m) + ':' + d; };
+  const hidden = new Set();
+  let rows = ldVisibleRows().filter(r => { const k = drawerKey(r); if (k && known.has(k) && !present.has(k)) { hidden.add(k); return false; } return true; });
+  let note = '';
+  if (alarmView) {
+    const active = rows.filter(r => Number(val(r)) === 1);
+    note = active.length ? `${active.length} alarme(s) ativo(s) de ${rows.length}.` : rows.length ? `Nenhum alarme ativo (${rows.length} acompanhados).` : '';
+    if (!document.getElementById('ldAll').checked) rows = active;
+  }
+  let html = '', last = null;
+  for (const r of rows) {
+    const d = ldDrawer(r[0]);
+    const head = [ld.q ? (LD_SECTIONS.flatMap(x => x[1]).find(x => x[0] === ldSecOf(r[0])) || [])[1] : '', d ? (/^(2\.8|3\.5)/.test(r[0]) ? 'Carga ' : 'Gaveta ') + d : '', r[2]].filter(Boolean).join(' · ');
+    if (head !== last) { last = head; if (head) html += `<div class="ld-sub">${esc(head)}</div>`; }
+    const alarm = r[0][0] === '3', on = alarm && Number(val(r)) === 1;
+    const shown = r[6] ? 'oculto' : alarm ? (val(r) == null ? '—' : on ? '⚠ ATIVO' : 'ok') : ldFormat(r, val(r));
+    html += `<div class="ld-row" title="${esc(r[7])}"><span>${esc(r[1])}</span><span class="${on ? 'ld-on' : ''}">${esc(shown)}</span></div>`;
+  }
+  const empty = ld.q ? 'Nada encontrado.' : hidden.size ? 'Nenhum equipamento desse tipo instalado.' : '';
+  if (hidden.size && rows.length) note += (note ? ' ' : '') + `${hidden.size} posição(ões) vazia(s) oculta(s).`;
+  document.getElementById('ldBody').innerHTML = (note ? `<div class="ld-note">${note}</div>` : '') + (html || (note && alarmView ? '' : `<div class="ld-note">${empty}</div>`));
+}
 function toggleAlertLog() {
   document.getElementById('alertLogModal').classList.contains('open') ? closeAlertLog() : openAlertLog();
 }

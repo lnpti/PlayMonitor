@@ -1,6 +1,6 @@
 {
   "name": "playmonitor",
-  "version": "1.0.34",
+  "version": "1.0.35",
   "description": "PlayMonitor — Monitoramento de transmissores FM, geradores e streaming",
   "main": "main.js",
   "scripts": {
@@ -29,6 +29,7 @@
     },
     "files": [
       "dashboard.html",
+      "ld-mib.js",
       "seed.html",
       "main.js",
       "preload.js",
