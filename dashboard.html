@@ -103,6 +103,16 @@ body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'
 .ld-row>span:last-child{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}
 .ld-on{color:var(--crit,#ff4d6a)}
 .ld-note{font-size:11px;color:var(--muted);padding:10px 0}
+.aud-ch.ld-ch{width:26px}
+.aud-n.ld-n{width:46px;white-space:nowrap}
+.ld-aud-note{font-size:10px;color:var(--muted);margin-top:6px}
+.m-grid.ld-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.ld-grid .ref-row{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
+.b-grid.ld-bgrid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.ld-strip{padding:12px 14px;border-bottom:1px solid var(--bdr)}
+.ld-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 8px}
+.ld-pallets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.ld-strip .mm-val,.ld-pallets .mm-val{white-space:nowrap}
 .modal-ft{display:flex;gap:8px;align-items:center;padding:11px 18px;border-top:1px solid var(--bdr);background:var(--surf2);border-radius:0 0 var(--r) var(--r);flex-shrink:0;flex-wrap:wrap}
 .modal-ft-right{margin-left:auto;display:flex;align-items:center;gap:8px}
 /* ── Configurações: navegação lateral agrupada + páginas ──
@@ -2922,6 +2932,11 @@ const LD_BASE = '1.3.6.1.4.1.25026.8.1.';
 const LD_OID = {
   audSrc: '2.2.1', anL: '2.2.2', anR: '2.2.3', aesL: '2.2.4', aesR: '2.2.5', spL: '2.2.6', spR: '2.2.7',
   mpxSrc: '2.3.1', prog: '2.1.1', fwd: '2.1.2', ref: '2.1.3', dev: '2.3.8', vswr: '2.1.4', airIn: '2.6.1.1.4', rfOn: '2.6.1.1.12',
+  eff: '2.6.1.1.11', fan1: '2.6.1.1.7', fan2: '2.6.1.1.8', fan3: '2.6.1.1.9', fan4: '2.6.1.1.10', fw: '2.11.1',
+  ac1: '2.6.1.5.2.1', v1: '2.6.1.5.2.2', a1: '2.6.1.5.2.3', t1: '2.6.1.5.2.4',
+  ac2: '2.6.1.5.3.1', v2: '2.6.1.5.3.2', a2: '2.6.1.5.3.3', t2: '2.6.1.5.3.4',
+  ac3: '2.6.1.5.4.1', v3: '2.6.1.5.4.2', a3: '2.6.1.5.4.3', t3: '2.6.1.5.4.4',
+  ac4: '2.6.1.5.5.1', v4: '2.6.1.5.5.2', a4: '2.6.1.5.5.3', t4: '2.6.1.5.5.4',
   pallet1: '2.6.1.3.4', pallet2: '2.6.1.3.8', pallet3: '2.6.1.3.12', pallet4: '2.6.1.3.16',
 };
 const ldOid = (tail) => LD_BASE + tail + '.0';
@@ -2956,6 +2971,16 @@ function ldInput(num) {
   return { name: inp.name, unit: inp.unit, left, right, pct };
 }
 const ldPctToDb = (i, pct) => LD_INPUTS[i].floor + pct / 100 * (LD_INPUTS[i].full - LD_INPUTS[i].floor);
+// Fontes da gaveta: posições vazias respondem 0 e ficam de fora das médias.
+function ldPsu(num) {
+  const list = [1, 2, 3, 4].map(i => ({ ac: num('ac' + i), v: num('v' + i), a: num('a' + i), t: num('t' + i) })).filter(p => p.v > 0 || p.ac > 0);
+  if (!list.length) return null;
+  const vals = (k, div) => list.map(p => p[k]).filter(x => x != null).map(x => x / div);
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const avg = (a) => a.length ? sum(a) / a.length : null;
+  const amps = vals('a', 100), temps = vals('t', 10);
+  return { count: list.length, ac: avg(vals('ac', 1)), volts: avg(vals('v', 100)), amps: amps.length ? sum(amps) : null, temp: temps.length ? Math.max(...temps) : null };
+}
 function parseLDData(values) {
   const num = (k) => { const v = values[ldOid(LD_OID[k])]; return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); };
   const scaled = (k, div) => { const v = num(k); return v == null ? null : v / div; };
@@ -2969,7 +2994,10 @@ function parseLDData(values) {
     palletMax: pallets.length ? Math.max(...pallets) : null,
     deviation: scaled('dev', 100),
     audioPct: ldAudioPct(scaled('dev', 100), num('mpxSrc')),
-    input: ldInput(num), mpxSource: LD_MPX_SOURCES[num('mpxSrc')] || null,
+    psu: ldPsu(num), efficiency: num('eff'),
+    palletList: ['pallet1', 'pallet2', 'pallet3', 'pallet4'].map(k => scaled(k, 10)),
+    fans: ['fan1', 'fan2', 'fan3', 'fan4'].map(k => num(k)).filter(v => v != null),
+    firmware: values[ldOid(LD_OID.fw)] || null, input: ldInput(num), mpxSource: LD_MPX_SOURCES[num('mpxSrc')] || null,
     tgtKw: prog > 0 ? prog / 1000 : null,
     powerState: fwd == null ? null : (rfOn !== 0 && fwd > 0 ? 'Ligado' : 'Desligado'),
     failState: alarms.length > 0, alarms,
@@ -3413,6 +3441,41 @@ function renderCard(stn, st, opts = {}) {
 }
 
 /* ── SNMP (RUS) CARD RENDER ── */
+/* Barras de áudio do EC800: MPX pelo desvio (100 kHz = barra cheia) e L/R pela entrada selecionada. */
+function ldAudioHtml(d) {
+  const inp = d.input, floor = -60, full = inp && inp.unit === 'dBu' ? 10 : 0;
+  const row = (ch, pct, val) => `<div class="aud-row"><span class="aud-ch ld-ch">${ch}</span><div class="aud-bw"><div class="aud-bf" style="width:${pct == null ? 0 : Math.max(0, Math.min(100, pct))}%"></div></div><span class="aud-n ld-n">${val}</span></div>`;
+  const db = (ch, v) => row(ch, v == null ? null : (v - floor) / (full - floor) * 100, v == null ? '—' : v.toFixed(1));
+  return `<div class="aud-sec">
+          <div class="sec-lbl">Áudio</div>
+          ${d.mpxSource ? `<div class="mpx-row"><span class="pill n" style="font-size:10px">${d.mpxSource}</span></div>` : ''}
+          <div class="aud-meters">
+            ${row('MPX', d.deviation, d.deviation == null ? '—' : d.deviation.toFixed(0) + ' kHz')}
+            ${inp ? db('L', inp.left) + db('R', inp.right) : ''}
+          </div>
+          ${inp ? `<div class="ld-aud-note">${inp.name} em ${inp.unit}</div>` : ''}
+        </div>`;
+}
+function ldPsuHtml(d) {
+  const p = d.psu, items = [];
+  const item = (lbl, val) => items.push(`<div class="mm"><span class="mm-lbl">${lbl}</span><span class="mm-val">${val}</span></div>`);
+  if (p) {
+    item('Rede AC', p.ac == null ? '—' : p.ac.toFixed(0) + ' V');
+    item('Tensão', p.volts == null ? '—' : p.volts.toFixed(1) + ' V');
+    item('Corrente', p.amps == null ? '—' : p.amps.toFixed(1) + ' A');
+    item('Temp. máx.', p.temp == null ? '—' : p.temp.toFixed(0) + '°C');
+  }
+  if (d.efficiency > 0) item('Eficiência', d.efficiency + '%');
+  if (d.fans.length) item('Ventoinha mín.', Math.min(...d.fans) + ' rpm');
+  return items.length ? `<div class="ld-strip">
+        <div class="sec-lbl">${p ? `Fontes (${p.count}) e ventilação` : 'Ventilação'}</div>
+        <div class="ld-items">${items.join('')}</div>
+      </div>` : '';
+}
+function ldThermalHtml(d) {
+  const pallets = d.palletList.map((t, i) => t > 0 ? `<div class="mm"><span class="mm-lbl">P${i + 1}</span><span class="mm-val">${t.toFixed(0)}°C</span></div>` : '').join('');
+  return pallets ? `<div class="sec-lbl" style="margin:12px 0 6px">Pallets</div><div class="ld-pallets">${pallets}</div>` : '';
+}
 function renderSNMPCard(stn, st, opts = {}) {
   if (!hasSNMPHost(stn)) {
     const ss = liveStream[stn.id];
@@ -3454,20 +3517,18 @@ function renderSNMPCard(stn, st, opts = {}) {
     body = `
       ${staleHint(st)}
       ${hasFault ? `<div class="fault-bar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> FALHA DETECTADA${d.statusText ? ': '+esc(d.statusText) : ''}</div>` : ''}
-      <div class="m-grid">
+      <div class="m-grid${d._ld ? ' ld-grid' : ''}">
         <div class="m-sec">
           <div class="sec-lbl">Potência RF Direta</div>
           <div class="pwr-big">
             <span class="pwr-num" style="color:var(--num)">${d.fwd!=null ? (d.fwd/1000).toFixed(2) : '—'}</span>
             <span class="pwr-unit">kW</span>
           </div>
+          ${d._ld && d.tgtKw && d.fwd != null ? `<div class="pwr-tgt">${(d.fwd / (d.tgtKw * 1000) * 100).toFixed(0)}% da programada</div>` : ''}
           <div class="ref-row">
             <div class="mm"><span class="mm-lbl">Refletida</span><span class="mm-val">${d.ref==null ? '—' : (d._ld && d.ref < 1000) ? n(d.ref,0)+' W' : (d.ref/1000).toFixed(2)+' kW'}</span></div>
             <div class="mm"><span class="mm-lbl">VSWR</span><span class="mm-val ${stClass(vs)}">${d.vswr!=null ? d.vswr.toFixed(2)+':1' : '—'}</span></div>
             ${d.tgtKw!=null ? `<div class="mm"><span class="mm-lbl">Programada</span><span class="mm-val">${d.tgtKw.toFixed(2)} kW</span></div>` : ''}
-            ${d.deviation!=null ? `<div class="mm"><span class="mm-lbl">Desvio</span><span class="mm-val">${n(d.deviation,0)} kHz</span></div>` : ''}
-            ${d.mpxSource ? `<div class="mm"><span class="mm-lbl">No ar</span><span class="mm-val">${d.mpxSource}</span></div>` : ''}
-            ${d.input && d.input.left!=null ? `<div class="mm"><span class="mm-lbl">${d.input.name}</span><span class="mm-val">${n(d.input.left)} / ${n(d.input.right)} ${d.input.unit}</span></div>` : ''}
             ${d.rfIn!=null ? `<div class="mm"><span class="mm-lbl">Entrada RF</span><span class="mm-val">${n(d.rfIn,0)} W</span></div>` : ''}
           </div>
         </div>
@@ -3480,17 +3541,18 @@ function renderSNMPCard(stn, st, opts = {}) {
           ${d.battery!=null ? `<div><div class="mm-lbl" style="margin-bottom:3px">Bateria</div><div class="bat-row">${icoBattery} <span class="bat-v">${n(d.battery,0)}</span></div></div>` : ''}
         </div>` : ''}
         <div class="m-sec">
-          <div class="sec-lbl">Temperatura Interna</div>
+          <div class="sec-lbl">${d._ld ? 'Temperatura (ar de entrada)' : 'Temperatura Interna'}</div>
           <div class="tmp-big ${stClass(ts)}">${n(d.temp)}°C</div>
+          ${d._ld ? ldThermalHtml(d) : ''}
           <div class="ref-row" style="margin-top:10px">
             ${d.siteTemp!=null ? `<div class="mm"><span class="mm-lbl">Site (amb.)</span><span class="mm-val">${n(d.siteTemp)}°C</span></div>` : ''}
-            ${d.palletMax!=null ? `<div class="mm"><span class="mm-lbl">Pallets (máx.)</span><span class="mm-val">${n(d.palletMax)}°C</span></div>` : ''}
             ${d.siteHumidity!=null ? `<div class="mm"><span class="mm-lbl">Umidade</span><span class="mm-val">${n(d.siteHumidity)}%</span></div>` : ''}
           </div>
         </div>
       </div>
-      <div class="b-grid">
-        ${hasAudio ? `<div class="aud-sec">
+      ${d._ld ? ldPsuHtml(d) : ''}
+      <div class="b-grid${d._ld ? ' ld-bgrid' : ''}">
+        ${d._ld ? ldAudioHtml(d) : hasAudio ? `<div class="aud-sec">
           <div class="sec-lbl">Áudio (Excitador)</div>
           <div class="aud-meters">
             ${d.audioLeft!=null ? `<div class="aud-row"><span class="aud-ch">L</span><div class="aud-bw"><div class="aud-bf" style="width:${Math.min(100,d.audioLeft)}%"></div></div><span class="aud-n">${d.audioLeft}</span></div>` : ''}
@@ -3503,6 +3565,8 @@ function renderSNMPCard(stn, st, opts = {}) {
           <div class="sts-pills">
             ${d.powerState ? `<span class="pill ${hasFault?'off':'on'}"><span class="pill-d"></span>${esc(d.powerState)}</span>` : ''}
             ${d.preset ? `<span class="pill n">${esc(d.preset)}</span>` : ''}
+            ${d._ld ? `<span class="pill ${d.alarms.length ? 'off' : 'on'}"><span class="pill-d"></span>${d.alarms.length ? d.alarms.length + ' alarme(s)' : 'Sem alarmes'}</span>` : ''}
+            ${d._ld && d.firmware ? `<span class="pill n">${esc(d.firmware)}</span>` : ''}
             ${d.exciterActive ? `<span class="pill ac"><span class="pill-d"></span>${esc(d.exciterActive)}</span>` : ''}
             ${d.exciterInput ? `<span class="pill n">Entrada: ${esc(d.exciterInput)}</span>` : ''}
           </div>
