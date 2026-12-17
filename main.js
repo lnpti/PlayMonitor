@@ -170,6 +170,21 @@ const MODBUS_CHUNK = 20;
 
 let modbusTxId = 0;
 
+// O TCP entrega bytes, não mensagens: a resposta Modbus pode chegar partida em
+// vários pacotes. Junta até ter a mensagem inteira (o cabeçalho MBAP informa o
+// tamanho nos bytes 4-5) e só então a entrega; erro de leitura vira rejeição em
+// vez de exceção solta no processo principal.
+function onModbusResponse(socket, handle, fail) {
+  let acc = Buffer.alloc(0);
+  socket.on('data', (chunk) => {
+    acc = Buffer.concat([acc, chunk]);
+    if (acc.length < 6) return;
+    const total = 6 + acc.readUInt16BE(4);
+    if (acc.length < total) return;
+    try { handle(acc.subarray(0, total)); } catch (e) { fail(e); }
+  });
+}
+
 function readHoldingRegisters(host, port, startAddr, quantity) {
   return new Promise((resolve, reject) => {
     const socket = new net.Socket();
@@ -195,17 +210,19 @@ function readHoldingRegisters(host, port, startAddr, quantity) {
       buf.writeUInt16BE(quantity, 10);
       socket.write(buf);
     });
-    socket.on('data', (data) => {
+    socket.on('close', () => finish(reject, new Error('conexão encerrada antes da resposta')));
+    onModbusResponse(socket, (data) => {
       const funcCode = data[7];
       if (funcCode & 0x80) {
         finish(reject, new Error('exception code ' + data[8]));
         return;
       }
       const byteCount = data[8];
+      if (!(data.length >= 9 + byteCount)) throw new Error('resposta Modbus incompleta');
       const regs = [];
       for (let i = 0; i < byteCount / 2; i++) regs.push(data.readUInt16BE(9 + i * 2));
       finish(resolve, regs);
-    });
+    }, (e) => finish(reject, e));
   });
 }
 
@@ -331,14 +348,15 @@ function writeMultipleRegisters(host, port, startAddr, values) {
       values.forEach((v, i) => buf.writeUInt16BE(v & 0xFFFF, 13 + i * 2));
       socket.write(buf);
     });
-    socket.on('data', (data) => {
+    socket.on('close', () => finish(reject, new Error('conexão encerrada antes da resposta')));
+    onModbusResponse(socket, (data) => {
       const funcCode = data[7];
       if (funcCode & 0x80) {
         finish(reject, new Error('exception code ' + data[8]));
         return;
       }
       finish(resolve, true);
-    });
+    }, (e) => finish(reject, e));
   });
 }
 

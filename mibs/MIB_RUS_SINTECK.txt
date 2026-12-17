@@ -1,0 +1,317 @@
+SINTECK-RUS-SNMP-MIB DEFINITIONS ::= BEGIN
+
+--
+-- SINTECK RUS MIB module
+--
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises
+        FROM SNMPv2-SMI
+
+    OBJECT-GROUP, MODULE-COMPLIANCE
+        FROM SNMPv2-CONF
+
+    Utf8String
+        FROM SYSAPPL-MIB;
+
+sinteckRusMIB MODULE-IDENTITY
+    LAST-UPDATED "201909090000Z"
+    ORGANIZATION "www.sinteck.com.br"
+    CONTACT-INFO    
+	 "postal:   Rua dos Bolivianos, 578
+                    Sao Paulo - SP
+                    Brazil
+
+          email:    fabio@sinteck.com.br"
+    DESCRIPTION
+	"Sinteck RUS SNMP MIB"
+
+    REVISION     "201909090000Z"
+    DESCRIPTION
+	"New objects to change preset, current exciter, exciter 
+	input and exciter audio channel readings."
+
+    REVISION     "201909030000Z"
+    DESCRIPTION
+	"First version"
+
+    ::= { enterprises 54532}
+
+
+--
+--  Net-SNMP enterprise-specific management objects
+--
+
+sinteckCpuObjects OBJECT IDENTIFIER ::= { sinteckRusMIB 1 }
+sinteckRusObjects OBJECT IDENTIFIER ::= {sinteckCpuObjects 1 }
+
+sinteckRusConformance    OBJECT IDENTIFIER ::= { sinteckRusMIB 3 }
+sinteckRusCompliances    OBJECT IDENTIFIER ::= { sinteckRusConformance 1 }
+rusGroups         OBJECT IDENTIFIER ::= { sinteckRusConformance 2 }
+
+sinteckRusCompliance     MODULE-COMPLIANCE
+    STATUS          current
+    DESCRIPTION
+        "The compliance statement for SNMP entities which
+         implement the SINTECK-RUS-SNMP MIB"
+
+    MODULE SINTECK-RUS-SNMP-MIB
+          MANDATORY-GROUPS { rusGroup }
+
+    GROUP rusGroup
+          DESCRIPTION
+              "The rusGroup is mandatory, but no write access
+               to objects is required for compliance."
+
+    ::= { sinteckRusCompliances 1 }
+
+rusGroup OBJECT-GROUP
+    OBJECTS { 
+        rusForwardPower,
+        rusForwardPowerInternal,
+        rusReflectedPower,
+        rusReflectedPowerInternal,
+        rusRfInPower,
+        rusIntAvgTemperature,
+        rusStatus,
+        rusBladeCount,
+        rusActiveBladeCount,
+        rusBatteryStatus,
+        rusSiteTemperature,
+        rusSiteHumidity,
+        rusStationName,
+        rusSationFrequency,
+        rusPowerState,
+        rusFailState,
+        rusWarnings,
+        rusErrors,
+        rusSelectedPreset,
+        rusExciterActive,
+        rusExciterInput,
+        rusExciterAudioLeft,
+        rusExciterAudioRight,
+        rusExciterAudioMpx
+    }
+    STATUS  current
+    DESCRIPTION
+            "A collection of objects providing basic instrumentation and
+            control of an SNMPv2 entity."
+    ::= { rusGroups 1 }
+
+rusForwardPower OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Forward Power from Exciter if available, from RUS modules otherwise"
+    ::= { sinteckRusObjects 1 }
+
+rusForwardPowerInternal OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Forward Power from RUS modules"
+    ::= { sinteckRusObjects 2 }
+
+rusReflectedPower OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Reflected Power from Exciter if available, from RUS modules otherwise"
+    ::= { sinteckRusObjects 3 }
+
+rusReflectedPowerInternal OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Reflected Power from RUS modules"
+    ::= { sinteckRusObjects 4 }
+    
+rusRfInPower OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "RF IN Power from RUS modules"
+    ::= { sinteckRusObjects 5 }
+
+rusIntAvgTemperature OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Internal Average Temperature from RUS modules"
+    ::= { sinteckRusObjects 6 }
+
+rusStatus OBJECT-TYPE
+    SYNTAX Utf8String
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Current Status"
+    ::= { sinteckRusObjects 7 }
+
+rusPowerState OBJECT-TYPE
+    SYNTAX INTEGER {
+        poweredoff(1),
+        safemode(2),
+        poweredon(3),
+        poweredoffcoaxialswitch(4)
+    }
+    MAX-ACCESS read-write
+    STATUS current
+    DESCRIPTION
+        "Current Power State"
+    ::= { sinteckRusObjects 8 }
+    
+rusBladeCount OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Number of RUS Blades"
+    ::= { sinteckRusObjects 9 }
+
+rusActiveBladeCount OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Number of RUS Blades"
+    ::= { sinteckRusObjects 10 }
+
+rusBatteryStatus OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Battery Status"
+    ::= { sinteckRusObjects 11 }
+
+rusSiteTemperature OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Site Temperature"
+    ::= { sinteckRusObjects 12 }
+
+rusSiteHumidity OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Site Humidity"
+    ::= { sinteckRusObjects 13 }
+
+rusStationName OBJECT-TYPE
+    SYNTAX Utf8String
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Station Name"
+    ::= { sinteckRusObjects 14 }
+
+rusSationFrequency OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Station Frequency"
+    ::= { sinteckRusObjects 15 }
+
+rusFailState OBJECT-TYPE
+    SYNTAX INTEGER {
+        false(1),
+        true(2)
+        }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Current Failed State"
+    ::= { sinteckRusObjects 16 }
+
+rusWarnings OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Warning List"
+    ::= { sinteckRusObjects 17 }
+
+rusErrors OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Error List"
+    ::= { sinteckRusObjects 18 }
+
+rusSelectedPreset OBJECT-TYPE
+    SYNTAX INTEGER {
+        preset1(1),
+        preset2(2),
+        preset3(3),
+        preset4(4),
+        preset5(5),
+        preset6(6)
+    }
+    MAX-ACCESS read-write
+    STATUS current
+    DESCRIPTION
+        "Current Preset"
+    ::= { sinteckRusObjects 19 }
+
+rusExciterActive OBJECT-TYPE
+    SYNTAX INTEGER {
+        off(1),
+        exciter1(2),
+        exciter2(3)
+    }
+    MAX-ACCESS read-write
+    STATUS current
+    DESCRIPTION
+        "Exciter Active"
+    ::= { sinteckRusObjects 20 }
+
+rusExciterInput OBJECT-TYPE
+    SYNTAX INTEGER {
+        internal(1),
+        external(2),
+        usb(3)
+    }
+    MAX-ACCESS read-write
+    STATUS current
+    DESCRIPTION
+        "Exciter Input"
+    ::= { sinteckRusObjects 21 }
+
+rusExciterAudioLeft OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Exciter Audio Left"
+    ::= { sinteckRusObjects 22 }
+
+rusExciterAudioRight OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Exciter Audio Right"
+    ::= { sinteckRusObjects 23 }
+
+rusExciterAudioMpx OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "Exciter Audio MPX"
+    ::= { sinteckRusObjects 24 }
+
+
+END

@@ -2687,6 +2687,7 @@ function structData(raw) {
   // XT-6K: corrente do PA vem como um único total (sem as 3 etapas)...
   let ipa = im ? { a1:parseFloat(im[0]), a2:parseFloat(im[1]), a3:parseFloat(im[2]), tot:parseFloat(im[3]) } : null;
   if (!ipa && isJson && /^-?[\d.]+$/.test(f.IPA||'')) ipa = { a1:null, a2:null, a3:null, tot:parseFloat(f.IPA) };
+  if (!ipa) { const one = re(f.IPA, /^([\d.]+)\s*A\s*$/); if (one) ipa = { a1:null, a2:null, a3:null, tot:parseFloat(one[0]) }; }   // XT-3K, formato texto
 
   // ...e a rede só traz R/S/T; a bateria vem separada em VBAT/IBAT.
   let grid = gm ? { r:parseFloat(gm[0]), s:parseFloat(gm[1]), t:parseFloat(gm[2]), bat:parseFloat(gm[3]), batA:parseFloat(gm[4]) } : null;
@@ -2706,6 +2707,11 @@ function structData(raw) {
     const mm = re(f['MRF'+i], /^RF:\s*([\d.]+)\s*W\s*-\s*Power:\s*([\d.]+)\s*W\s*\|\s*([\d.]+)\s*A/);
     if (mm) modules.push({ i, rf: parseFloat(mm[0]), pw: parseFloat(mm[1]), a: parseFloat(mm[2]) });
   }
+  // XT-3K: "MRF1:1017.6W | 22.8A", MRF1..MRF9 -> módulos 0..8
+  if (!modules.length) for (let k = 1; k <= 9; k++) {
+    const mm = re(f['MRF'+k], /^([\d.]+)\s*W\s*\|\s*([\d.]+)\s*A\s*$/);
+    if (mm) modules.push({ i: k - 1, rf: parseFloat(mm[0]), pw: parseFloat(mm[0]), a: parseFloat(mm[1]) });
+  }
   const eficM = re(f.EFIC, /^([\d.]+)/);
 
   return {
@@ -2722,6 +2728,7 @@ function structData(raw) {
     left: pi(f.LEFT)||0, right: pi(f.RIGHT)||0,
     preset: f.PRESET||'', time: f.TIME||'', uptime: f.UPTIME||'',
     pll: f.VER||'', psu: f.VER2||'',
+    fields: f,
     ...(modules.length ? { modules } : {}),
     ...(eficM ? { efic: parseFloat(eficM[0]) } : {}),
   };
@@ -3401,6 +3408,7 @@ function renderCard(stn, st, opts = {}) {
         <div style="display:flex;align-items:center;gap:6px">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           Uptime: <strong>${esc(d.uptime)}</strong>
+          <button type="button" class="ld-open" onclick="event.stopPropagation();openLdDetails('${stn.id}')">Todas as leituras</button>
         </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap">
           ${d.pll ? `<span>${esc(d.pll)}</span>` : ''}
@@ -3577,7 +3585,7 @@ function renderSNMPCard(stn, st, opts = {}) {
       <div class="c-foot">
         <div style="display:flex;align-items:center;gap:6px">
           <span class="chip">${d._ld ? 'SNMP · Linear Denki EC800' : d._custom ? 'SNMP · OIDs mapeados' : 'SNMP · Synteck RUS'}</span>
-          ${d._ld ? `<button type="button" class="ld-open" onclick="event.stopPropagation();openLdDetails('${stn.id}')">Todas as leituras</button>` : ''}
+          ${d._ld || (!d._custom && d._isSNMP) ? `<button type="button" class="ld-open" onclick="event.stopPropagation();openLdDetails('${stn.id}')">Todas as leituras</button>` : ''}
         </div>
         <div></div>
         ${st.ts ? `<span>Atualizado: ${new Date(st.ts).toLocaleTimeString('pt-BR')}</span>` : ''}
@@ -6978,11 +6986,117 @@ const LD_SECTIONS = [
 let ld = { stnId: null, sec: '2.1', values: {}, busy: false, err: '', ts: 0, q: '', timer: null };
 const ldSecOf = (tail) => tail.split('.').slice(0, 2).join('.');
 const ldDrawer = (tail) => /^(2\.[68]|3\.[45])\./.test(tail) ? tail.split('.')[2] : null;
+const RUS_DETAILS = [
+  ['Potência', [
+    [1, 'Potência direta', 'W', 'Do excitador, se houver; senão dos módulos.'],
+    [2, 'Potência direta (módulos)', 'W', 'Medida pelos módulos RUS.'],
+    [3, 'Potência refletida', 'W', 'Do excitador, se houver; senão dos módulos.'],
+    [4, 'Potência refletida (módulos)', 'W', 'Medida pelos módulos RUS.'],
+    [5, 'Entrada RF', 'W', 'Potência na entrada de RF dos módulos.'],
+  ]],
+  ['Estado', [
+    [7, 'Status', 'text', 'Texto de status do transmissor.'],
+    [8, 'Estado de energia', RUS_POWER_STATE, ''],
+    [16, 'Falha', { 1: 'Não', 2: 'Sim' }, ''],
+    [17, 'Avisos (código)', 'int', 'Lista de avisos; 0 = nenhum.'],
+    [18, 'Erros (código)', 'int', 'Lista de erros; 0 = nenhum.'],
+    [9, 'Módulos instalados', 'int', ''],
+    [10, 'Módulos ativos', 'int', ''],
+  ]],
+  ['Ambiente', [
+    [6, 'Temperatura interna (média)', 'temp', 'Média dos módulos.'],
+    [12, 'Temperatura do local', 'temp', ''],
+    [13, 'Umidade do local', 'pct10', ''],
+    [11, 'Bateria', 'battery', '-1 = sem módulo de bateria.'],
+  ]],
+  ['Excitador', [
+    [19, 'Preset selecionado', RUS_PRESET, ''],
+    [20, 'Excitador ativo', RUS_EXCITER_ACTIVE, ''],
+    [21, 'Entrada do excitador', RUS_EXCITER_INPUT, ''],
+    [22, 'Áudio esquerdo', 'int', ''],
+    [23, 'Áudio direito', 'int', ''],
+    [24, 'Áudio MPX', 'int', ''],
+  ]],
+  ['Estação', [
+    [14, 'Nome da estação', 'text', ''],
+    [15, 'Frequência', 'freq', ''],
+  ]],
+];
+const XT_FIELDS = [
+  ['Potência', [['FWD', 'Potência direta'], ['TARGET', 'Alvo de potência (W)'], ['REF', 'Potência refletida'], ['EFIC', 'Eficiência']]],
+  ['Alimentação', [['VPA', 'Tensão do amplificador (VPA)'], ['IPA', 'Corrente do amplificador (IPA)'], ['RFIN', 'Entrada RF (excitador)'], ['REDE', 'Rede elétrica e bateria']]],
+  ['Temperatura', [['TEMP', 'Temperatura'], ['EXTTEMP', 'Temperatura externa']]],
+  ['Módulos de RF', []],
+  ['Áudio', [['MPX', 'Entrada de áudio'], ['MPX2', 'Nível MPX'], ['LEFT', 'Nível esquerdo'], ['RIGHT', 'Nível direito']]],
+  ['Estado', [['RF', 'RF'], ['FAIL', 'Falha'], ['RDS', 'RDS'], ['PRESET', 'Preset'], ['TIME', 'Relógio do transmissor'], ['UPTIME', 'Tempo ligado']]],
+  ['Equipamento', [['MOD', 'Modelo'], ['FREQ', 'Frequência'], ['TIPO', 'Tipo'], ['VER', 'Versão PLL'], ['VER2', 'Versão PSU'], ['VER3', 'Versão memória']]],
+];
+function renderXt() {
+  document.getElementById('ldNav').style.display = 'none';
+  document.getElementById('ldAllWrap').style.display = 'none';
+  const st = live[ld.stnId], f = st?.data?.fields || {};
+  document.getElementById('ldStatus').textContent = st?.err ? st.err : st?.ts ? 'Lido às ' + new Date(st.ts).toLocaleTimeString('pt-BR') : '';
+  const known = new Set(XT_FIELDS.flatMap(([, items]) => items.map(i => i[0])));
+  const clean = (v) => String(v).replace(/&#8451;?/g, '°C').replace(/\s+/g, ' ').trim();
+  // slots de módulo sem nada instalado leem 0 W; saem da lista, a não ser que todos leiam 0
+  const allMods = Object.keys(f).filter(k => /^MRF\d+$/.test(k)).sort((x, y) => x.slice(3) - y.slice(3));
+  const watts = k => parseFloat((String(f[k]).match(/[\d.]+/) || [])[0]);
+  const anyOn = allMods.some(k => watts(k) > 0);
+  const mods = allMods.filter(k => !anyOn || watts(k) > 0);
+  const sections = XT_FIELDS.map(([title, items]) => [title, title === 'Módulos de RF' ? mods.map(k => [k, 'Módulo ' + k.slice(3)]) : items]);
+  const extra = Object.keys(f).filter(k => !known.has(k) && !/^MRF\d+$/.test(k));
+  if (extra.length) sections.push(['Outros', extra.map(k => [k, k])]);
+  let html = '';
+  for (const [title, items] of sections) {
+    const rows = items.filter(([k, label]) => f[k] != null && f[k] !== '' && (!ld.q || (label + ' ' + f[k]).toLowerCase().includes(ld.q)));
+    if (!rows.length) continue;
+    html += `<div class="ld-sub">${esc(title)}</div>` + rows.map(([k, label]) => `<div class="ld-row"><span>${esc(label)}</span><span>${esc(clean(f[k]))}</span></div>`).join('');
+  }
+  document.getElementById('ldBody').innerHTML = html || '<div class="ld-note">' + (st?.data ? 'Nada encontrado.' : 'Sem dados do transmissor.') + '</div>';
+}
+async function loadRus(stn, force) {
+  if (ld.busy) return;
+  if (!force && Object.keys(ld.values).length) { renderLd(); return; }
+  ld.busy = true; ld.err = '';
+  document.getElementById('ldStatus').textContent = 'Lendo…';
+  const res = await window.snmpAPI.get(stn.snmpHost, stn.snmpPort || 161, stn.snmpCommunity || 'public', RUS_OID_LIST);
+  ld.busy = false;
+  if (!res.success) ld.err = res.error || 'Falha SNMP'; else { ld.values = res.values; ld.ts = Date.now(); }
+  renderLd();
+}
+function rusFormat(kind, v) {
+  if (v == null || v === '') return '—';
+  const n = Number(v);
+  if (kind && typeof kind === 'object') return kind[n] || String(v);
+  if (kind === 'W') return n.toLocaleString('pt-BR') + ' W';
+  if (kind === 'temp') return (n / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1 }) + ' °C';
+  if (kind === 'pct10') return (n / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1 }) + ' %';
+  if (kind === 'battery') return n < 0 ? 'não se aplica' : String(n);
+  if (kind === 'freq') return (n / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ' MHz';
+  return String(v);
+}
+function renderRus() {
+  document.getElementById('ldNav').style.display = 'none';
+  document.getElementById('ldAllWrap').style.display = 'none';
+  document.getElementById('ldStatus').textContent = ld.err ? ld.err : ld.ts ? 'Lido às ' + new Date(ld.ts).toLocaleTimeString('pt-BR') : '';
+  let html = '';
+  for (const [title, items] of RUS_DETAILS) {
+    const rows = items.filter(([, label, , desc]) => !ld.q || (label + ' ' + desc).toLowerCase().includes(ld.q));
+    if (!rows.length) continue;
+    html += `<div class="ld-sub">${esc(title)}</div>` + rows.map(([n, label, kind, desc]) => {
+      const v = ld.values[RUS_BASE + n + '.0'];
+      return `<div class="ld-row" title="${esc(desc)}"><span>${esc(label)}</span><span>${esc(rusFormat(kind, v))}</span></div>`;
+    }).join('');
+  }
+  document.getElementById('ldBody').innerHTML = html || '<div class="ld-note">Nada encontrado.</div>';
+}
 function openLdDetails(stnId) {
   const stn = findStnById(stnId); if (!stn) return;
-  ld = { stnId, sec: '2.1', values: {}, busy: false, err: '', ts: 0, q: '', timer: null };
+  ld = { stnId, sec: '2.1', values: {}, busy: false, err: '', ts: 0, q: '', timer: null, kind: stn.txType === 'snmp' ? (stn.snmpProfile === 'ld' ? 'ld' : 'rus') : 'xt' };
   document.getElementById('ldSearch').value = '';
   document.getElementById('ldAll').checked = false;
+  document.getElementById('ldNav').style.display = '';
+  document.getElementById('ldSearch').placeholder = ld.kind === 'ld' ? 'Buscar em todas as seções' : 'Buscar nas leituras';
   document.getElementById('ldTitle').textContent = stn.name + ' · todas as leituras';
   document.getElementById('ldModal').classList.add('open');
   loadLd();
@@ -7000,6 +7114,8 @@ function ldVisibleRows() {
 }
 async function loadLd(force) {
   const stn = findStnById(ld.stnId); if (!stn) return;
+  if (ld.kind === 'rus') return loadRus(stn, force);
+  if (ld.kind === 'xt') { if (force) { ld.busy = true; await fetchStn(stn); ld.busy = false; } return renderLd(); }
   if (ld.busy) { ld.again = true; return; }
   let rows = ldVisibleRows();
   // nas gavetas/cargas é preciso saber quais existem de fato
@@ -7031,6 +7147,8 @@ function ldFormat(row, v) {
 }
 function renderLd() {
   if (!ld.stnId) return;
+  if (ld.kind === 'rus') return renderRus();
+  if (ld.kind === 'xt') return renderXt();
   const alarmView = !ld.q && ld.sec[0] === '3';
   document.getElementById('ldNav').innerHTML = LD_SECTIONS.map(([g, items]) => `<div class="cfg-nav-group">${g}</div>` + items.map(([k, t]) =>
     `<button type="button" class="cfg-nav-item${!ld.q && ld.sec === k ? ' active' : ''}" ${!ld.q && ld.sec === k ? 'aria-current="page"' : ''} onclick="setLdSection('${k}')">${t}</button>`).join('')).join('');
