@@ -5294,7 +5294,7 @@ function startGenPoll(gen) {
   if (!liveGen[gen.id]) liveGen[gen.id] = { data: null, err: null, loading: true, ts: null };
   const poll = modbusOnly ? () => fetchGenModbus(gen) : () => fetchGen(gen);
   poll();
-  genTimers[gen.id] = setInterval(poll, 10000);
+  genTimers[gen.id] = setInterval(poll, (gen.pollSec || 10) * 1000);
 }
 
 function renderGenSection(gen, gs, opts = {}) {
@@ -5455,6 +5455,7 @@ function renderGenSection(gen, gs, opts = {}) {
 
 const trashIcon = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
 
+const GEN_POLL_OPTIONS = [[10, '10 segundos'], [30, '30 segundos'], [60, '1 minuto'], [120, '2 minutos'], [300, '5 minutos'], [600, '10 minutos']];
 let cfgGenCollapsed = {};
 function toggleCfgGen(genId) {
   cfgGenCollapsed[genId] = !(cfgGenCollapsed[genId] !== false);
@@ -5484,6 +5485,13 @@ function genRowHtml(gen) {
         <input type="number" class="inp" placeholder="502" title="Porta Modbus TCP (padrão 502)" value="${gen.modbusPort||''}" onchange="updGenerator('${gen.id}','modbusPort',this.value?+this.value:null)" style="flex:0 0 72px;min-width:72px">
       </div>
       <div style="font-size:10px;color:var(--muted);margin-top:4px">${gen.url ? 'Modbus complementa os alertas' : (gen.modbusHost ? 'Modo Modbus puro (sem URL JSON)' : 'Preencha a URL ou o host Modbus acima')}</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <span style="font-size:11px;color:var(--muted)">Consultar a cada</span>
+        <select class="inp" style="width:auto" aria-label="Intervalo de consulta do gerador" onchange="updGenerator('${gen.id}','pollSec',+this.value)">
+          ${GEN_POLL_OPTIONS.map(([v, l]) => `<option value="${v}" ${(gen.pollSec || 10) === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        <span style="font-size:11px;color:var(--muted)">Alerta de inacessível após 3 falhas seguidas.</span>
+      </div>
       <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--bdr)">
         <div style="font-size:10px;color:var(--muted);margin-bottom:4px">Alerta de combustível — ajuste se o tanque for grande e operar numa faixa mais baixa normalmente (padrão: aviso 50%, crítico 30%)</div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -7392,6 +7400,18 @@ async function sendGenControlCmd(genId, action) {
   }
 }
 
+// Traduz o erro técnico da leitura pra dar pra separar rede de equipamento.
+function genErrReason(err) {
+  const e = String(err || '');
+  if (/timeout|ETIMEDOUT|abort/i.test(e)) return 'tempo esgotado';
+  if (/ECONNREFUSED/.test(e)) return 'conexão recusada';
+  if (/ECONNRESET|EPIPE|conexão encerrada/.test(e)) return 'conexão encerrada pelo equipamento';
+  if (/EHOSTUNREACH|ENETUNREACH|EHOSTDOWN|ENETDOWN/.test(e)) return 'sem rota de rede';
+  if (/ENOTFOUND|EAI_AGAIN/.test(e)) return 'endereço não encontrado';
+  if (/Failed to fetch/i.test(e)) return 'falha de conexão';
+  return e;
+}
+
 function evaluateGenAlerts(gen, gs) {
   const gId = gen.id;
   const gName = gen.name || 'Gerador';
@@ -7416,13 +7436,14 @@ function evaluateGenAlerts(gen, gs) {
     if (st.fetchFailCount >= 3 && !st.active.dse855Offline) {
       st.active.dse855Offline = true;
       markOfflineStart(st, 'dse855Offline');
-      const detail = viaModbusOnly ? 'Sem resposta na porta Modbus após 3 tentativas.' : 'realtime.cgi não responde após 3 tentativas.';
+      const detail = (viaModbusOnly ? 'Sem resposta na porta Modbus após 3 tentativas.' : 'realtime.cgi não responde após 3 tentativas.')
+        + ` Motivo: ${genErrReason(gs.err)}.`;
       addEvent(gId, gName, '🚨', 'crit', 'dse855Offline', `${genLabel}: ${offlineTitle}`, detail);
     } else if (st.active.dse855Offline) {
       offlineReminder(st, 'dse855Offline', dur =>
         addEvent(gId, gName, '🚨', 'crit', 'dse855Offline',
           `${genLabel}: ${viaModbusOnly ? 'GERADOR AINDA INACESSÍVEL (MODBUS)' : 'DSE855 AINDA INACESSÍVEL'}`,
-          `Continua sem resposta${dur ? ' há ' + dur : ''}.`));
+          `Continua sem resposta${dur ? ' há ' + dur : ''}. Motivo: ${genErrReason(gs.err)}.`));
     }
     // 1ª e 2ª falha, com dado ainda retido: segue avaliando como antes.
     if (!gs.data) { st.prevData = null; updateBell(); renderAlertBanner(); return; }
